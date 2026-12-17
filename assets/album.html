@@ -145,14 +145,14 @@ $('stats').onclick=()=>{
  add('p','只计可识别的本人输入。没有消息的日子也可能缺少记录。自动触发和重复导出仍可能带来误差。消息量不能代表耗时或作品数。','sub')
 };
 function poster(){
- sheet('我的年度海报');const c=document.createElement('canvas');c.width=1200;c.height=1680;const ctx=c.getContext('2d');
+ sheet('我的年度海报');const status=add('p','正在绘制海报…');const c=document.createElement('canvas');c.width=1200;c.height=1680;const ctx=c.getContext('2d');
  ctx.fillStyle='#fff0c8';ctx.fillRect(0,0,1200,1680);ctx.strokeStyle=ink;ctx.lineWidth=6;ctx.strokeRect(30,30,1140,1620);
  const msg=(text,y,size)=>{ctx.fillStyle=ink;ctx.textAlign='center';ctx.font='900 '+size+'px Arial, sans-serif';ctx.fillText(text,600,y,1010)};
  msg('VIBE YEARBOOK   /   '+s.year+(book.demo?'   •   虚构示例':''),126,42);
  const img=new Image(),artwork='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 350" width="1100" height="875">'+record()+'</svg>';
- img.onload=()=>{ctx.drawImage(img,50,154,1100,875);const lines=book.title.includes('\n')&&book.title.split('\n').length<=3?book.title.split('\n'):breakLines(book.title,14,4);lines.forEach((v,i)=>msg(v,1190+(i-(lines.length-1)/2)*98,82));msg(totalText,1476,49);msg('SIDE A   /   '+s.first+'  —  '+s.last+'   /   SIDE B',1572,33);
+ img.onload=()=>{if(!$('dialog').open||!$('sheet').contains(status))return;status.remove();ctx.drawImage(img,50,154,1100,875);const lines=book.title.includes('\n')&&book.title.split('\n').length<=3?book.title.split('\n'):breakLines(book.title,14,4);lines.forEach((v,i)=>msg(v,1190+(i-(lines.length-1)/2)*98,82));msg(totalText,1476,49);msg('SIDE A   /   '+s.first+'  —  '+s.last+'   /   SIDE B',1572,33);
  const poster=add('img','');poster.alt='我的年度海报';poster.src=c.toDataURL('image/png');const dl=add('a','保存 PNG 海报','btn');dl.href=poster.src;dl.download='vibe-'+s.year+'.png';add('p','也可长按保存。','sub')};
- img.onerror=()=>add('p','此浏览器不支持海报导出，请用系统截图。');
+ img.onerror=()=>{status.textContent='此浏览器不支持海报导出，请用系统截图。'};
  img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(artwork)
 }
 $('poster').onclick=poster;$('close').onclick=()=>$('dialog').close();$('dialog').onclick=e=>{if(e.target===$('dialog'))$('dialog').close()};
