@@ -13,3 +13,9 @@ __pycache__/
 .DS_Store
 .env
 .env.*
+projects.json
+sessions.jsonl
+aliases.json
+plan.json
+!examples/plan.json
+review.md

@@ -133,7 +133,9 @@ $('index').textContent='共 '+entries.length+' 篇　↗';
 renderPlate($('specimen'),butterfly(),'Frontispiece　眼斑蝶');
 metrics.forEach(([value,label])=>{const m=add($('metrics'),'div');add(m,'b',fmt(value),value>99999?'wide':'');add(m,'span',label)});
 $('dates').textContent='记录起止　'+s.first+' — '+s.last;
-$('devices').textContent=(s.devices?'已识别 '+s.devices+' 台设备':'设备数未知')+'　/　'+Object.keys(s.runtimes).length+' 类助手';
+const knownTools=Object.keys(s.runtimes).filter(k=>k!=='Other').length;
+const toolLabel=k=>k==='Other'?'助手未识别':k;
+$('devices').textContent=(s.devices?'已识别 '+s.devices+' 台设备':'设备数未知')+'　/　'+(knownTools?'已识别 '+knownTools+' 类助手':'助手身份未知');
 entries.forEach((c,i)=>{
  const page=add($('leaves'),'section','','page');page.id='leaf-'+(i+1);
  const article=add(page,'article'), label=add(article,'div','','eyebrow');
@@ -152,7 +154,7 @@ entries.forEach((c,i)=>{
 $('tailart').innerHTML=svg(group(butterfly(),270,230));
 $('closing').textContent=book.closing;
 $('takeaway').textContent=book.takeaway;
-$('summary').textContent='每个点代表一天，从左到右、从上到下排列。颜色越深，个人输入越多。点月份查看当月用了哪些助手。';
+$('summary').textContent='每个点代表一天，从左到右、从上到下排列。颜色越深，个人输入越多。'+(knownTools?'点月份查看当月使用的助手。':'点月份查看当月有几天留下了输入。');
 let offset=0;
 months.forEach((count,m)=>{
  const len=[31,s.days.length-337,31,30,31,30,31,31,30,31,30,31][m],days=s.days.slice(offset,offset+len);offset+=len;
@@ -167,12 +169,12 @@ months.forEach((count,m)=>{
    Array.from($('calendar').children).forEach(node=>node.setAttribute('aria-pressed',String(node===btn)));
    $('period').replaceChildren();
    add($('period'),'b',(m+1)+' 月　'+(count?fmt(count)+' 条输入 · '+days.filter(n=>n>0).length+' 天有记录':'暂无记录'));
-   add($('period'),'span',Object.entries(s.monthly).filter(([,v])=>v[m]).map(([k,v])=>k+' '+fmt(v[m])).join('　'));
+   add($('period'),'span',Object.entries(s.monthly).filter(([,v])=>v[m]).map(([k,v])=>toolLabel(k)+' '+fmt(v[m])).join('　'));
  };
 });
 $('calendar').children[most].click();
 add($('runtime'),'strong','全年输入');
-Object.entries(s.runtimes).sort((a,b)=>b[1]-a[1]).forEach(([k,v])=>add(add($('runtime'),'span',k+' '),'b',fmt(v)));
+Object.entries(s.runtimes).sort((a,b)=>b[1]-a[1]).forEach(([k,v])=>add(add($('runtime'),'span',toolLabel(k)+' '),'b',fmt(v)));
 add($('scope'),'p',book.scope);
 add($('scope'),'p','浅灰点只表示没有收录到输入。统计没有计入助手回复，输入条数也无法衡量工作时间或产出。插图仅作装饰。');
 const sheet=$('sheet'),dialog=$('dialog');

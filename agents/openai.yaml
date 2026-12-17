@@ -1,4 +1,4 @@
 interface:
   display_name: "Vibe Yearbook · 编程年报"
-  short_description: "合看不同 AI 编程助手的历史，找出有证据的故事，为每个人设计不同的离线 HTML 年报"
-  default_prompt: "用 $vibe-yearbook 根据我今年能读取的编程对话找出有证据的故事，自拟主题、视觉与互动，生成一份可分享的离线 HTML 年报。"
+  short_description: "合看跨设备的 AI 编程记录，追查项目成果、复用与工作方式的变化，生成离线 HTML 年报"
+  default_prompt: "用 $vibe-yearbook 追查我今年的作品、复用和协作变化，按证据选材，生成一份风格自定的离线 HTML 年报。"
