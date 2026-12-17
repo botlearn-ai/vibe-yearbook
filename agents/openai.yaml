@@ -1,0 +1,4 @@
+interface:
+  display_name: "Vibe Yearbook · 编程年报"
+  short_description: "合看不同 AI 编程助手的历史，找出有证据的故事，生成离线 HTML 年报"
+  default_prompt: "用 $vibe-yearbook 根据我今年能读取的编程对话生成一份可分享的 HTML 年报。"

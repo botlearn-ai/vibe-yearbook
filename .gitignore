@@ -1,0 +1,15 @@
+# Generated and private data
+/work/
+/output/
+/WORK/
+/OUTPUT/
+events.jsonl
+coverage.json
+leads.md
+evidence.md
+stats.json
+__pycache__/
+*.py[cod]
+.DS_Store
+.env
+.env.*

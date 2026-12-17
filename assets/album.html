@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex,noarchive">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Vibe Yearbook</title>
+<style>
+:root{--ink:#191815;--paper:#fff8e6;--tint:#fff0c8;--pop:#ff5634}*{box-sizing:border-box}body{margin:0;background:var(--tint);color:var(--ink);font-family:Inter,"Helvetica Neue",Arial,"PingFang SC","Microsoft YaHei",sans-serif;transition:background .5s}button,a{font:inherit;font-weight:750;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}button{border:0;padding:9px 0;background:none}button:focus-visible,a:focus-visible{outline:3px solid #4156e2;outline-offset:4px}button:hover:not(:disabled),a:hover{opacity:.73}button:disabled{opacity:.28;cursor:default}a{text-decoration:none}.row,header,footer,nav,.player,.buttons{display:flex;align-items:center}header,footer,.row{justify-content:space-between}.brand{font-size:16px;font-weight:950;letter-spacing:-.7px;white-space:nowrap}.brand:before{content:"";display:inline-block;height:1.1em;width:1.52em;vertical-align:-.13em;margin-right:8px;background:repeating-linear-gradient(90deg,currentColor 0 12%,transparent 12% 21%);clip-path:polygon(0 34%,22% 34%,22% 16%,41% 16%,41% 0,57% 0,57% 23%,80% 23%,80% 39%,100% 39%,100% 64%,78% 64%,78% 85%,58% 85%,58% 100%,41% 100%,41% 81%,21% 81%,21% 65%,0 65%)}nav{gap:25px;font-size:14px}#app{margin:auto;width:min(90%,1340px);min-height:100vh;min-height:100svh;display:flex;flex-direction:column;padding:clamp(14px,3.6vh,48px) 0 max(22px,env(safe-area-inset-bottom))}.mono,.label b,#count,#counter{font-family:"SFMono-Regular",Consolas,"Courier New",monospace;font-weight:750}#rail{display:flex;gap:4px;padding:7px 0}#rail button{flex:1;min-width:0}#rail button:before{content:"";display:block;height:4px;background:#1918152a;border-radius:3px}#rail .past:before{background:var(--ink)}#rail .now:before{background:var(--pop)}
+main{flex:1;display:grid;grid-template-columns:49% 46%;gap:5%;align-items:center;padding:45px 0 55px;touch-action:pan-y}#art{text-align:center}#art>svg{width:100%;height:auto;max-height:62vh;overflow:visible}.label{display:flex;align-items:center;gap:12px;font-weight:800;font-size:15px}.label b{white-space:nowrap;background:var(--ink);color:var(--paper);padding:5px 10px;border-radius:5px;font-size:13px}.label span{overflow-wrap:anywhere}h1{font-size:clamp(34px,min(5vw,8vh),74px);font-weight:950;letter-spacing:-.055em;line-height:1.13;margin:.44em 0 .39em;text-wrap:balance;white-space:pre-line;overflow-wrap:anywhere;-webkit-text-stroke:.014em}h1.long{font-size:clamp(30px,3.8vw,56px)}#body{font-size:clamp(17px,1.47vw,22px);font-weight:500;line-height:1.72;margin:0;white-space:pre-line;text-wrap:pretty;overflow-wrap:anywhere}#pull{margin:15px 0 0;border-left:4px solid;padding-left:14px;font-size:clamp(16px,1.36vw,20px);line-height:1.55;font-weight:750;overflow-wrap:anywhere}.buttons{gap:19px;margin-top:26px;flex-wrap:wrap}.btn{display:inline-flex;background:var(--ink);color:var(--paper);align-items:center;justify-content:center;padding:14px 22px;border:2px solid var(--ink);font-size:16px;font-weight:800;border-radius:50px;gap:9px}.alt{font-size:14px;text-decoration:underline;text-underline-offset:4px}#go[hidden],.btn[hidden]{display:none}footer{border-top:2px solid;padding-top:16px;gap:20px}.round{width:43px;height:43px;flex:none;display:grid;place-items:center;border:2px solid var(--ink);border-radius:100%;padding:0}button svg{width:19px;height:19px}#play,#next{background:var(--ink);color:var(--paper)}.timeline{flex:1;min-width:0}.timeline .row{font-size:13px;font-weight:800;gap:8px;letter-spacing:-.2px}#wave{width:100%;height:32px;display:block;margin-top:4px;cursor:pointer}.player{gap:12px}#count{font-size:14px;white-space:nowrap}#mute{font-size:14px}#demo{display:none}.demo #demo{display:inline-block;border-radius:20px;background:#fff8e6;padding:4px 9px;border:1.5px solid var(--ink);font-size:12px;margin-left:8px;letter-spacing:0}
+dialog{background:var(--paper);color:var(--ink);border:2px solid var(--ink);width:min(520px,94%);max-height:87svh;padding:0;border-radius:18px;box-shadow:6px 6px 0 var(--ink)}dialog::backdrop{background:#15120ea1}.bar{position:sticky;top:0;padding:13px 20px;background:var(--paper);border-bottom:1.5px solid;z-index:1}.bar h2{margin:0;font-size:20px}#close{height:34px;width:34px;background:var(--ink);color:white;font-size:22px}#sheet{padding:19px 22px 27px;font-size:16px;line-height:1.75;overflow-wrap:anywhere}#sheet h3{font-size:19px;line-height:1.45;margin:1.3em 0 .4em}#sheet h3:first-child{margin-top:0}#sheet p{margin:0 0 .9em}#sheet time{font:800 14px/1.5 "Courier New",monospace;background:#ffe16d;display:inline-block;margin:8px 0;padding:2px 6px;border-radius:3px}#sheet img{max-height:54vh;max-width:100%;margin:0 auto 20px;display:block}#sheet .pick{display:flex;align-items:baseline;gap:14px;width:100%;text-align:left;padding:12px 3px;border-bottom:1px solid #1918154a;line-height:1.4}#sheet .pick b{font:700 13px monospace;flex:none}#sheet .sub{color:#564e42;font-size:14px}#sheet .row{border-bottom:1px solid #19181540;padding:7px 0;gap:9px}
+@keyframes spin{to{transform:rotate(360deg)}}@keyframes wave{to{transform:rotate(10deg)}}@keyframes enter{from{transform:translateY(12px);opacity:.05}}.vinyl{animation:spin 16s linear infinite;animation-play-state:paused}.running .vinyl{animation-play-state:running}.arm{transform-origin:0 0;animation:wave .66s ease-in-out infinite alternate}.enter{animation:enter .42s both}
+@media(max-width:830px){#app{width:min(89%,550px);padding-top:max(13px,env(safe-area-inset-top))}.brand{font-size:13px}nav{gap:15px;font-size:14px}main{display:flex;flex-direction:column;align-items:stretch;justify-content:center;gap:clamp(15px,2.2svh,26px);padding:18px 0 28px}#rail{gap:3px;padding:3px 0}#rail button:before{height:3px}#art>svg{max-height:37svh;min-height:180px}.label{font-size:14px}.label b{font-size:12px}h1{font-size:clamp(30px,min(9.8vw,5.2svh),50px);margin:.41em 0 .36em}h1.long{font-size:clamp(27px,7.4vw,38px)}#body{font-size:16px;line-height:1.65}#pull{font-size:16px}.buttons{margin-top:18px;gap:16px}.btn{padding:11px 18px;font-size:15px}footer{gap:10px;padding-top:14px}.player{gap:8px}.round{width:36px;height:36px}.timeline .row{font-size:12px}#wave{height:27px}#count{font-size:12px}#mute{font-size:13px}#counter{display:none}.demo #demo{font-size:11px;padding:3px 6px;margin-left:5px}#brandText{display:none}.demo .brand:before{display:none}}
+@media(max-width:380px){nav{gap:10px;font-size:13px}.brand{font-size:12px}.brand:before{display:none}#count{display:none}.buttons{gap:12px}footer{gap:8px}.player{gap:6px}#mute{font-size:12px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media(max-width:390px) and (max-height:740px){#app{padding-top:8px;padding-bottom:10px}main{gap:10px;padding:8px 0 14px}#art>svg{min-height:140px;max-height:26svh}.buttons{margin-top:12px}#body,#pull{font-size:15px;line-height:1.55}h1{margin:.3em 0}footer{padding-top:10px}}@media print{header,footer,#rail,.buttons,dialog{display:none}main{display:block}#art>svg{max-height:35vh}}
+</style></head>
+<body><div id="app">
+<header><div class="brand">VIBE <span id="brandText">YEARBOOK </span><span id="year"></span><span id="demo">虚构示例</span></div><nav><button id="menu">曲目</button><button id="stats">统计</button><button id="poster">海报</button></nav></header>
+<div id="rail" aria-label="目录"></div>
+<main><div id="art" role="img"></div><article><div class="label"><b id="tag"></b><span id="part"></span></div><h1 id="title"></h1><p id="body"></p><blockquote id="pull" hidden></blockquote><div class="buttons"><button class="btn" id="go"></button><button class="alt" id="read"></button></div></article></main>
+<footer><button class="round" id="play" aria-label="播放"></button><div class="timeline"><div class="row"><span id="track">YEAR MIX</span><span id="counter"></span></div><canvas id="wave" role="slider" tabindex="0" aria-label="按故事跳转" aria-valuemin="1"></canvas></div><button id="mute">静音</button><div class="player"><button id="prev" class="round" aria-label="上一页"></button><span id="count"></span><button id="next" class="round" aria-label="下一页"></button></div></footer>
+</div>
+<dialog id="dialog"><div class="row bar"><h2 id="sheetTitle"></h2><button class="round" id="close" aria-label="关闭">×</button></div><div id="sheet"></div></dialog>
+<script id="data" type="application/json">__ALBUM_DATA__</script>
+<script>
+'use strict';
+const [s,book]=JSON.parse(document.getElementById('data').textContent),$=id=>document.getElementById(id),fmt=n=>n.toLocaleString('zh-CN'),pad=n=>String(n).padStart(2,'0');
+const chapters=['序曲','我的创造宇宙','连我自己都没发现','我和 AI 的爱恨情仇','为了偷懒，我可真忙','如果明天 AI 忘了我','尾声'];
+const list=[{part:0,title:book.title,body:book.subtitle,art:'record'},...book.chapters,{part:6,title:book.closing,body:book.takeaway,art:'record'}];
+const ink='#191815',pap='#fff8e6',red='#ff5634',yellow='#ffda42',blue='#9bdaff',lilac='#bbaaff',green='#c7f362',pink='#ffaece',colors=[red,'#8664d4','#4686cf','#6dae3c','#c45380','#a26736'];
+const nums=Object.entries(s.runtimes).sort((a,b)=>b[1]-a[1]),peak=Math.max(...s.days),norm=n=>Math.log(1+n)/Math.log(1+peak);
+const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
+const box=(x,y,w,h,f,r=0,b=0)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${f}" rx="${r}" stroke="${ink}" stroke-width="${b}"/>`;
+const dot=(x,y,r,f,b=0)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${f}" stroke="${ink}" stroke-width="${b}"/>`;
+const path=(d,f='none',w=3,c=ink)=>`<path d="${d}" fill="${f}" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
+const label=(x,y,t,n=16,c=ink,a='middle',weight=850)=>`<text x="${x}" y="${y}" font-size="${n}" font-family="Arial, sans-serif" font-weight="${weight}" text-anchor="${a}" fill="${c}">${esc(t)}</text>`;
+const move=(x,y,v,a=0,k=1)=>`<g transform="translate(${x} ${y}) rotate(${a}) scale(${k})">${v}</g>`;
+const times=(n,fn)=>Array.from({length:n},(_,i)=>fn(i)).join('');
+function star(x,y,r,c){return move(x,y,path('M'+times(24,i=>{const a=i*Math.PI/12,l=r*(i%2?.8:1);return Math.cos(a)*l+' '+Math.sin(a)*l+' '})+'Z',c,2.4))}
+function record(){
+ const end=pos===list.length-1;
+ const disc=dot(0,0,144,ink,3)+times(17,i=>dot(0,0,68+i*4.3,'none',0)+path(`M 0 ${68+i*4.3} a ${68+i*4.3} ${68+i*4.3} 0 1 0 -.1 0`,'none',.72,'#726955'))+dot(0,0,63,yellow,3)+label(0,-19,'VY • '+s.year,13)+dot(0,0,7,pap,2)+label(0,35,'STEREO',11)+dot(80,-88,6,pap);
+ const hand=path('M-9 16Q-23 -1 -18 -9Q-14 -16 -8 -6Q-12 -25 -3 -23Q2 -23 1 -13Q6 -26 13 -19L11 -8Q26 -16 20 -3L12 15Z',pap,3)+box(-12,11,28,9,pap,4,3);
+ const face=move(126,152,path('M-32 37Q-54 48 -55 63M25 32Q9 52 39 67','none',8)+box(-81,55,45,18,pap,8,3)+box(24,57,47,18,pap,8,3)+path('M-50 -4Q-94 33 -94 -7M62 -4Q94 11 91 -38','none',8)+move(-97,-19,hand,-12,.9)+move(91,-49,'<g class="arm">'+hand+'</g>',14,.97)+box(-59,-37,130,83,ink,17)+box(-65,-43,130,83,end?blue:pap,16,4)+box(-52,-31,104,46,yellow,20,3)+times(2,i=>dot(i?27:-27,-8,13,ink)+dot(i?31:-23,-12,4,pap))+path('M-11 2Q0 12 11 2')+path('M-28 39L-22 24H22L28 39','none',3),-4);
+ const sleeve=box(6,6,258,265,ink,2)+box(0,0,258,265,end?green:red,2,3)+label(15,20,'VIBE YEARBOOK',11,ink,'start')+label(242,20,end?'SIDE B':'SIDE A',11,ink,'end')+path('M12 27H246M12 228H246','none',1.7)+label(126,91,s.year,83)+face+label(15,251,book.demo?'虚构示例':book.sticker||'PERSONAL MIX',12,ink,'start')+label(242,251,s.activeDays+' DAYS',12,ink,'end');
+ return move(288,179,'<g class="vinyl">'+disc+'</g>',12)+move(14,62,sleeve,-8)+move(350,61,star(0,0,56,yellow)+label(0,2,fmt(s.messages),s.messages>99999?13:19)+label(0,21,'条消息',13),10)
+}
+function card(title,art,deg=-4){return move(31,48,box(6,7,367,265,ink,13)+box(0,0,367,265,pap,13,3)+box(12,11,343,42,ink,8)+label(25,39,title,16,pap,'start')+times(3,i=>dot(304+i*17,32,5,[red,yellow,green][i]))+art,deg)+move(388,49,star(0,0,38,yellow)+label(0,6,pad(pos),19),9)}
+function art(t){
+ if(t.art==='record')return record();
+ if(t.art==='calendar'){
+ const first=new Date(Date.UTC(s.year,0,1+s.days.indexOf(peak))).toISOString().slice(5,10).replace('-','.');
+ return card('一年里，留下消息的日子',s.days.map((d,i)=>box(21+(i%28)*11.68,68+Math.floor(i/28)*10.5,9,8.65,d?norm(d)>.78?red:norm(d)>.46?ink:'#9b8ce6':'#e6dfd0',1)).join('')+label(22,240,s.activeDays+' 天',21,ink,'start')+label(345,240,(s.days.filter(v=>v===peak).length>1?'单日最高 '+fmt(peak)+' 条 · '+s.days.filter(v=>v===peak).length+' 天并列':first+'  ·  最多 '+fmt(peak)+' 条'),15,ink,'end'))
+ }
+ if(t.art==='mix'){
+ const totals=timesArr(12,i=>nums.reduce((v,[k])=>v+s.monthly[k][i],0)),max=Math.max(...totals);
+ const bars=times(12,i=>{let y=178;return nums.map(([name],j)=>{let h=112*s.monthly[name][i]/max;y-=h;return box(19+i*27.8,y,21,h,colors[Math.min(j,3)])}).join('')+label(29+i*27.8,194,i+1,11)});
+ const keys=nums.length<=4?nums:nums.slice(0,3).concat([['其他',nums.slice(3).reduce((a,v)=>a+v[1],0)]]);
+ let key=keys.map(([name,n],j)=>move(24+j%2*165,218+24*Math.floor(j/2),dot(0,0,5,colors[j])+label(11,5,name+' '+fmt(n),n>=100000?10:12,ink,'start'))).join('');
+ return card('每月发给谁的消息多？',bars+key,4)
+ }
+ if(t.art==='voice'){
+ const sound=times(49,i=>{let y=6+norm(Math.max(...s.days.slice(Math.floor(i*s.days.length/49),Math.floor((i+1)*s.days.length/49))))*60;return box(24+6.58*i,111-y/2,4.8,y,i%7<3?red:ink,2)});
+ const words=Array.from(t.quote?'“'+t.quote+'”':t.title.replace(/\n/g,' '));
+ return card(t.quote?'我说过的话  /  全年音轨':'故事回放  /  全年音轨',sound+breakLines(words.join(''),14,3).map((v,i)=>label(183,173+i*28,v,21)).join(''),3)
+ }
+ const items=t.evidence.slice(0,3);
+ return card('故事背后的 '+t.evidence.length+' 条记录',items.map((ev,i)=>move(20,71+i*61,dot(6,11,5,[red,'#8862d0','#54a767'][i])+label(23,16,ev.date.replaceAll('-','.'),15,ink,'start')+label(23,42,breakLines(ev.fact,18,1)[0],16,ink,'start'))).join(''))
+}
+function timesArr(n,f){return Array.from({length:n},(_,i)=>f(i))}
+function breakLines(txt,len,max){let a=Array.from(txt.replace(/\s+/g,' ')),l=[];while(a.length&&l.length<max)l.push(a.splice(0,len).join(''));if(a.length)l[l.length-1]=l.at(-1).slice(0,-1)+'…';return l}
+
+const icons={play:'M6 3L21 12L6 21Z',pause:'M5 3H10V21H5ZM14 3H19V21H14Z',next:'M5 3L15 12L5 21ZM17 3H20V21H17Z',prev:'M19 3L9 12L19 21ZM4 3H7V21H4Z'};
+const icon=id=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+icons[id]+'" fill="currentColor"/></svg>';
+let pos=0,playing=false,muted=false,audio=null,master,timer,step=0,beats=0;
+const last=list.length-1,totalText=fmt(s.messages)+' 条消息 · '+fmt(s.sessions)+' 场对话 · '+s.activeDays+' 天';
+document.title=book.title.replace(/\n/g,'')+' · '+s.year+' Vibe Yearbook';
+$('year').textContent=s.year;document.body.classList.toggle('demo',book.demo);
+$('next').innerHTML=icon('next');$('prev').innerHTML=icon('prev');
+list.forEach((v,i)=>{let b=document.createElement('button');b.setAttribute('aria-label',v.title);b.onclick=()=>go(i);$('rail').append(b)});
+$('wave').setAttribute('aria-valuemax',list.length);
+function wave(){
+ const can=$('wave'),w=can.width=Math.round(can.clientWidth*2),h=can.height=64,ctx=can.getContext('2d'),n=Math.max(2,Math.floor(w/8));
+ for(let i=0;i<n;i++){let lo=Math.floor(i*s.days.length/n),hi=Math.max(lo+1,Math.floor((i+1)*s.days.length/n)),d=6+norm(Math.max(...s.days.slice(lo,hi)))*55;ctx.fillStyle=i/n<(pos+(playing?beats/duration():1))/list.length?ink:'#17151248';ctx.fillRect(i*w/n,(h-d)/2,5,d)}
+ can.setAttribute('aria-valuenow',pos+1);can.setAttribute('aria-valuetext',list[pos].title)
+}
+function state(){
+ document.body.classList.toggle('running',playing);$('play').innerHTML=icon(playing?'pause':'play');$('play').setAttribute('aria-label',playing?'暂停':'自动播放');$('mute').textContent=muted?'开声音':'静音';$('mute').setAttribute('aria-pressed',String(muted));
+ $('go').textContent=pos===0?(playing?'暂停播放':'播放我的 '+s.year):pos===last?'生成海报':'查看依据 · '+list[pos].evidence.length;
+ $('read').textContent=pos===0?'静音翻阅':pos===last?'再听一遍':'下一页';wave()
+}
+function go(n){
+ pos=Math.min(last,Math.max(0,n));beats=0;
+ const t=list[pos],p=t.part;
+ document.body.style.setProperty('--tint',['#fff0c8','#ffcc61',pink,blue,green,lilac,'#ffbd54'][p]);
+ $('part').textContent=p===0?'我的 Vibe Coding 年报':p===6?totalText:chapters[p];
+ $('tag').textContent=p===0?'SIDE A':p===6?'END':'CH '+pad(p);
+ $('art').innerHTML='<svg viewBox="0 0 440 350" aria-hidden="true">'+art(t)+'</svg>';
+ $('art').setAttribute('aria-label',({calendar:'全年使用日历，活跃 '+s.activeDays+' 天',mix:'逐月使用，详情见统计',voice:'原话和全年节奏',ticket:'依据预览',record:totalText})[t.art]);
+ $('body').textContent=t.body;$('title').textContent=t.title;$('title').classList.toggle('long',Array.from(t.title).length>21);
+ $('pull').hidden=!t.quote||t.art==='voice'&&Array.from(t.quote).length<=40;$('pull').textContent=t.quote?'「'+t.quote+'」':'';
+ $('count').textContent=pad(pos+1)+' / '+pad(list.length);$('counter').textContent=s.first.slice(5).replace('-','.')+' – '+s.last.slice(5).replace('-','.');
+ $('track').textContent=s.activeDays+' DAYS · '+fmt(s.messages)+' MSG';
+ $('prev').disabled=!pos;$('next').setAttribute('aria-label',pos===last?'返回封面':'下一页');
+ [...$('rail').children].forEach((el,i)=>{el.className=i<pos?'past':i===pos?'now':'';el.setAttribute('aria-current',i===pos?'page':'false')});
+ const main=document.querySelector('main');main.classList.remove('enter');void main.offsetWidth;main.classList.add('enter');
+ state();if(window.scrollY>0)window.scrollTo(0,0)
+}
+function stop(){playing=false;clearInterval(timer);if(master)master.gain.value=0;state()}
+function enable(){
+ if(muted)return;
+ try{if(!audio){audio=new (window.AudioContext||window.webkitAudioContext)();master=audio.createGain();master.connect(audio.destination)}if(audio.state==='suspended')audio.resume().catch(()=>{});master.gain.value=.25}catch(e){muted=true}
+}
+function tone(hz,vol,len,kind){
+ const t=audio.currentTime,osc=audio.createOscillator(),gain=audio.createGain();
+ osc.type=kind;osc.frequency.value=hz;gain.gain.setValueAtTime(.0001,t);gain.gain.exponentialRampToValueAtTime(vol,t+.018);gain.gain.exponentialRampToValueAtTime(.0001,t+len);osc.connect(gain).connect(master);osc.start(t);osc.stop(t+len+.02)
+}
+function duration(){return Math.max(32,Math.ceil((list[pos].title+list[pos].body+(list[pos].quote||'')).length/12)*8)}
+function beat(){
+ if(!playing)return;
+ if(beats>=duration()){if(pos===last){stop();return}go(pos+1)}
+ if(!muted&&audio){
+  const n=s.days[step%s.days.length],root=[0,5,-3,7][Math.floor(step/16)%4],key=[0,2,4,7,9,12,14,16],freq=x=>220*Math.pow(2,(root+x)/12);
+  if(step%4===0)tone(freq(-12),.52,.54,'sine');
+  if(n||step%4===2)tone(freq(key[(Math.floor(norm(n)*5)+Math.floor(step/4))%8]),n ? .31 : .12,.48,'sine');
+  if(n&&step%4===3)tone(freq(19),.067,.16,'triangle')
+ }
+ step++;beats++;wave()
+}
+function toggle(){if(playing){stop();return}if(pos===last&&beats>=duration()){go(0);step=0}playing=true;enable();state();beat();timer=setInterval(beat,240)}
+function sheet(title){stop();$('sheet').replaceChildren();$('sheetTitle').textContent=title;$('dialog').showModal();$('dialog').scrollTop=0}
+function add(tag,txt,c=''){let e=document.createElement(tag);e.className=c;e.textContent=txt;$('sheet').append(e);return e}
+function evidence(){const t=list[pos];sheet('故事背后');add('h3',t.title);if(t.quote)add('p','「'+t.quote+'」');for(const e of t.evidence){add('time',e.date);add('p',e.fact)}if(t.note){add('h3','还有一个细节');add('p',t.note)}add('button','继续读','btn').onclick=()=>{$('dialog').close();go(pos+1)}}
+$('menu').onclick=()=>{sheet('曲目 · '+list.length+' 页');let prev=-1;list.forEach((t,i)=>{if(prev!==t.part)add('h3',chapters[t.part]);prev=t.part;const b=add('button','','pick');const no=document.createElement('b');no.textContent=pad(i+1);b.append(no,document.createTextNode(t.title));b.onclick=()=>{$('dialog').close();go(i)}})};
+$('stats').onclick=()=>{
+ sheet('这份年报怎么算');if(book.demo)add('p','本页展示虚构样本，所有数据和故事仅供演示。');
+ add('h3',totalText);add('p','最早和最晚记录为 '+s.first+' 与 '+s.last+'。'+(s.devices?'涉及 '+s.devices+' 台可识别设备。':'设备数量未知。'));add('p',book.scope);
+ add('h3','发给哪些助手');for(const [name,n] of nums){const r=add('div',name,'row'),b=document.createElement('b');b.textContent=fmt(n);r.append(b)}
+ add('h3','每个月的消息');for(let i=0;i<12;i++){const rows=nums.filter(([k])=>s.monthly[k][i]);if(rows.length)add('p',(i+1)+' 月　'+rows.map(([k])=>k+' '+fmt(s.monthly[k][i])).join(' · '),'sub')}
+ add('h3','关于这首曲子');add('p','每一天的消息量决定音符高低，按日循环。底部波形来自逐日记录，点击可跳到对应的故事进度。曲目由文字长度决定停留时间。');
+ add('p','只计可识别的本人输入。没有消息的日子也可能缺少记录。自动触发和重复导出仍可能带来误差。消息量不能代表耗时或作品数。','sub')
+};
+function poster(){
+ sheet('我的年度海报');const c=document.createElement('canvas');c.width=1200;c.height=1680;const ctx=c.getContext('2d');
+ ctx.fillStyle='#fff0c8';ctx.fillRect(0,0,1200,1680);ctx.strokeStyle=ink;ctx.lineWidth=6;ctx.strokeRect(30,30,1140,1620);
+ const msg=(text,y,size)=>{ctx.fillStyle=ink;ctx.textAlign='center';ctx.font='900 '+size+'px Arial, sans-serif';ctx.fillText(text,600,y,1010)};
+ msg('VIBE YEARBOOK   /   '+s.year+(book.demo?'   •   虚构示例':''),126,42);
+ const img=new Image(),artwork='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 350" width="1100" height="875">'+record()+'</svg>';
+ img.onload=()=>{ctx.drawImage(img,50,154,1100,875);const lines=book.title.includes('\n')&&book.title.split('\n').length<=3?book.title.split('\n'):breakLines(book.title,14,4);lines.forEach((v,i)=>msg(v,1190+(i-(lines.length-1)/2)*98,82));msg(totalText,1476,49);msg('SIDE A   /   '+s.first+'  —  '+s.last+'   /   SIDE B',1572,33);
+ const poster=add('img','');poster.alt='我的年度海报';poster.src=c.toDataURL('image/png');const dl=add('a','保存 PNG 海报','btn');dl.href=poster.src;dl.download='vibe-'+s.year+'.png';add('p','也可长按保存。','sub')};
+ img.onerror=()=>add('p','此浏览器不支持海报导出，请用系统截图。');
+ img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(artwork)
+}
+$('poster').onclick=poster;$('close').onclick=()=>$('dialog').close();$('dialog').onclick=e=>{if(e.target===$('dialog'))$('dialog').close()};
+$('mute').onclick=()=>{muted=!muted;if(playing&&!muted)enable();if(muted&&master)master.gain.value=0;state()};
+$('play').onclick=toggle;$('prev').onclick=()=>go(pos-1);$('next').onclick=()=>go(pos===last?0:pos+1);
+$('go').onclick=()=>pos===0?toggle():pos===last?poster():evidence();
+$('read').onclick=()=>{if(pos===last){stop();step=0;go(0);toggle()}else{if(!pos){stop();muted=true}go(pos+1)}};
+$('wave').onclick=e=>go(Math.floor(e.offsetX/$('wave').clientWidth*list.length));window.onresize=wave;
+window.onkeydown=e=>{if($('dialog').open)return;if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();go(pos+(e.key==='ArrowRight'?1:-1))}if(e.code==='Space'&&e.target.tagName!=='BUTTON'){e.preventDefault();toggle()}};
+let start;const m=document.querySelector('main');m.addEventListener('touchstart',e=>{start=e.touches[0]},{passive:true});m.addEventListener('touchend',e=>{if(!start)return;let t=e.changedTouches[0],x=start.clientX-t.clientX;if(Math.abs(x)>48&&Math.abs(x)>Math.abs(start.clientY-t.clientY))go(pos+Math.sign(x));start=null});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()});go(0)
+</script></body></html>

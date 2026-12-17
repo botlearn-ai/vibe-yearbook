@@ -1,0 +1,8 @@
+{"timestamp":"2025-02-09T09:00:00+08:00","session_id":"breakfast","project":"cat-button","role":"user","text":"我俩总怀疑对方没喂猫。做个网页，谁喂完就按一下。"}
+{"timestamp":"2025-02-09T09:00:30+08:00","session_id":"breakfast","project":"cat-button","role":"assistant","text":"可以先做一个按钮，再加时间记录。"}
+{"timestamp":"2025-02-12T08:42:00+08:00","session_id":"breakfast","project":"cat-button","role":"user","text":"厨房平板上那个按钮用上了。把上次喂饭时间放大，隔着餐桌也得看得见。"}
+{"timestamp":"2025-05-03T10:40:00+08:00","session_id":"double-click","project":"cat-button","role":"user","text":"今天多了两顿早餐，记录是 07:02 和 07:03。我俩都没起床。"}
+{"timestamp":"2025-05-03T10:40:00+08:00","session_id":"double-click","project":"cat-button","role":"user","text":"今天多了两顿早餐，记录是 07:02 和 07:03。我俩都没起床。"}
+{"timestamp":"2025-05-04T09:05:00+08:00","session_id":"double-click","project":"cat-button","role":"user","text":"看了录像。原来猫会按。改成长按两秒吧。"}
+{"timestamp":"2025-09-14T08:55:00+08:00","session_id":"paw-test","project":"cat-button","role":"user","text":"长按也不行，猫坐在了按钮上。"}
+{"timestamp":"2025-09-14T08:57:00+08:00","session_id":"paw-test","project":"cat-button","role":"user","text":"平板挂墙上了。把那个大按钮改回单击。"}
