@@ -386,8 +386,12 @@ def write_local(path, content):
                 for row in content:
                     f.write(json.dumps(row, ensure_ascii=False, separators=(",", ":")) + "\n")
         os.replace(tmp, path)
-    finally:
-        Path(tmp).unlink(missing_ok=True)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except FileNotFoundError:
+            pass
+        raise
 
 
 def main():

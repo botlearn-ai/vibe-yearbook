@@ -28,13 +28,60 @@ class RenderTests(unittest.TestCase):
     def test_defaults_and_legacy(self):
         book = render.validate_story(self.story, 2026)
         self.assertNotIn("part", book["chapters"][0])
-        self.assertEqual(render.select_template(book).name, "fieldnotes.html")
+        self.assertEqual(render.select_template(book).name, "album.html")
+        self.assertEqual(book["theme"], "show")
         self.chapter["part"] = 5
         self.story["theme"] = "album"
         book = render.validate_story(self.story, 2026)
         self.assertEqual(render.select_template(book).name, "album.html")
         self.assertEqual(render.select_template(book, "fieldnotes").name, "fieldnotes.html")
         self.assertEqual(book["theme"], "fieldnotes")
+
+    def test_show_sample_inlines_full_player(self):
+        examples = render.ASSETS.parent / "examples"
+        stats = render.validate_stats(json.loads((examples / "show-stats.json").read_text(encoding="utf-8")))
+        story = render.validate_story(json.loads((examples / "show.json").read_text(encoding="utf-8")), stats["year"])
+        html = render.assemble(render.select_template(story), stats, story)
+        self.assertNotIn("__YEARBOOK_", html)
+        self.assertIn("function createYearbookScore(", html)
+        self.assertIn("function replay(", html)
+        self.assertTrue(story["demo"])
+        self.assertEqual(len(story["chapters"]), 8)
+        self.assertEqual(story["chapters"][2]["quiz"]["answer"], 1)
+        self.assertEqual(len(story["chapters"][3]["items"]), 2)
+
+    def test_interactive_projection(self):
+        info = dict(name="小样", detail="只有试用", private="hidden")
+        quiz = dict(options=["甲", "乙"], answer=1, explain="根据试用记录")
+        self.story.update(cover="folio", track="一年", music={"data": "hidden"})
+        self.chapter.update(art="quiz", quiz=quiz, mood="quiet", bars=4)
+        book = render.validate_story(self.story, 2026)
+        self.assertEqual(book["chapters"][0]["quiz"], quiz)
+        self.assertNotIn("music", book)
+        for update in (dict(quiz=dict(quiz, answer=2)), dict(quiz=dict(quiz, answer=False)),
+                       dict(quiz=dict(quiz, options=["甲", "甲"])), dict(quiz=dict(quiz, explain="name@example.com")),
+                       dict(art="mix"), dict(bars=1), dict(mood="bad")):
+            with self.subTest(update=update), self.assertRaises(ValueError):
+                render.validate_story(dict(self.story, chapters=[dict(self.chapter, **update)]), 2026)
+        del self.chapter["quiz"]
+        self.chapter.update(art="compare", items=[info, info])
+        self.assertNotIn("hidden", str(render.validate_story(self.story, 2026)))
+        for items in ([info], [info, dict(info, name="name@example.com")]):
+            self.chapter["items"] = items
+            with self.assertRaises(ValueError):
+                render.validate_story(self.story, 2026)
+
+    def test_only_include_music_when_requested(self):
+        book = render.validate_story(self.story, 2026)
+        with tempfile.TemporaryDirectory() as tmp:
+            music = Path(tmp) / "personal.mp3"
+            music.write_bytes(b"ID3\x04\0\0\0\0\0\x07private" + (bytes.fromhex("fffb9000") + bytes(413)) * 20)
+            html = render.assemble(render.select_template(book), self.stats, book, music)
+            self.assertIn('"music":{"data":', html)
+            self.assertNotIn("personal.mp3", html)
+            self.assertNotIn("music", book)
+            with self.assertRaises(ValueError):
+                render.assemble(render.select_template(book, "fieldnotes"), self.stats, book, music)
 
     def test_custom_template_and_safe_projection(self):
         self.chapter.update(part=9, quote="</script><img>&")

@@ -8,9 +8,10 @@ from html.parser import HTMLParser
 from pathlib import Path
 import re
 from analyze import KNOWN
+from music import mp3_payload
 
 ASSETS = Path(__file__).resolve().parent.parent / "assets"
-THEMES = ("fieldnotes", "album")
+THEMES = ("show", "fieldnotes", "album")
 MARKER = "__YEARBOOK_DATA__"
 CSP = """<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">"""
 SENSITIVE = re.compile(
@@ -75,6 +76,9 @@ def validate_story(story, year):
     result["theme"] = field(story, "theme", 64, True)
     result["tagline"] = field(story, "tagline", 120, True)
     result["sticker"] = field(story, "sticker", 10, True)
+    result["track"] = field(story, "track", 24, True)
+    result["cover"] = field(story, "cover", 20, True)
+    require(result["cover"] in ("", "record", "folio", "calendar", "mix"), "封面类型无效")
     result["demo"] = story.get("demo") is True
     chapters = story["chapters"]
     require(isinstance(chapters, list) and 0 < len(chapters) <= 60, "需要 1 至 60 章故事")
@@ -84,6 +88,27 @@ def validate_story(story, year):
         p = {"title": field(c, "title", 54), "body": field(c, "body", 240),
              "quote": field(c, "quote", 80, True), "note": field(c, "note", 240, True),
              "section": field(c, "section", 64, True), "art": field(c, "art", 64, True)}
+        if "bars" in c:
+            require(type(c["bars"]) is int and 2 <= c["bars"] <= 12, "bars 应为 2 至 12 的整数")
+            p["bars"] = c["bars"]
+        if "mood" in c:
+            require(c["mood"] in ("drive", "quiet", "lift"), "mood 请用 drive、quiet 或 lift")
+            p["mood"] = c["mood"]
+        if "items" in c or p["art"] in ("shelf", "compare"):
+            items = c.get("items")
+            require(isinstance(items, list) and 1 <= len(items) <= 60, "items 应有 1 至 60 项")
+            require(p["art"] != "compare" or len(items) == 2, "对照图需要两项")
+            p["items"] = [{"name": field(item, "name", 32), "detail": field(item, "detail", 140)}
+                          for item in items]
+        if "quiz" in c or p["art"] == "quiz":
+            quiz = c.get("quiz")
+            require(isinstance(quiz, dict) and p["art"] == "quiz", "quiz 需配合 art=quiz")
+            options, answer = quiz["options"], quiz["answer"]
+            require(isinstance(options, list) and 2 <= len(options) <= 4 and
+                    type(answer) is int and 0 <= answer < len(options), "小测需要 2 至 4 个选项和有效答案序号")
+            choices = [field({"option": opt}, "option", 32) for opt in options]
+            require(len(set(choices)) == len(choices), "选项重复")
+            p["quiz"] = dict(options=choices, answer=answer, explain=field(quiz, "explain", 160))
         if "part" in c:
             require(type(c["part"]) is int and c["part"] > 0, "part 应为正整数")
             p["part"] = c["part"]
@@ -166,25 +191,38 @@ def select_template(story, theme=None, custom=None):
         require(custom.suffix.lower() == ".html" and custom.is_file(), "请提供已审查的本地 .html 模板")
         story["theme"] = story["theme"] or "custom"
         return custom
-    choice = theme or story["theme"] or "fieldnotes"
+    choice = theme or story["theme"] or "show"
     require(choice in THEMES, "自定义主题需通过 --template 指定已审查的本地 HTML 模板")
     story["theme"] = choice
-    return ASSETS / (choice + ".html")
+    # Both players share the offline template. "album" retains the record sleeve.
+    return ASSETS / ("album.html" if choice == "show" else choice + ".html")
+
+
+def assemble(path, stats, story, music=None):
+    template = path.read_text(encoding="utf-8-sig")
+    if music is not None:
+        require("__YEARBOOK_SCORE__" in template, "--music 仅适用于支持配乐的放映模板")
+        story = dict(story, music=mp3_payload(music))
+    for marker, name in (("__YEARBOOK_SCORE__", "score.js"), ("__YEARBOOK_PLAYER__", "player.js")):
+        if marker in template:
+            template = template.replace(marker, (ASSETS / name).read_text(encoding="utf-8"))
+    return render_html(template, stats, story)
 
 
 def main():
     ap = argparse.ArgumentParser(description="用核实过的成稿和汇总数据生成一份离线网页")
     for name in ("stats", "story", "out"):
         ap.add_argument("--"+name, type=Path, required=True)
-    ap.add_argument("--theme", choices=THEMES, help="内置主题，默认使用 story.theme 或 fieldnotes")
+    ap.add_argument("--theme", choices=THEMES, help="内置主题，默认使用 story.theme 或 show")
     ap.add_argument("--template", type=Path, help="已人工审查的本机单文件 HTML，优先于 --theme")
+    ap.add_argument("--music", type=Path, help="可选，嵌入有使用权的本地 MP3，保留按日生成的配乐以供切换")
     a = ap.parse_args()
     try:
         require(a.out.suffix.lower() == ".html", "输出文件需要 .html 扩展名")
         stats = validate_stats(json.loads(a.stats.read_text(encoding="utf-8-sig")))
         story = validate_story(json.loads(a.story.read_text(encoding="utf-8-sig")), stats["year"])
         path = select_template(story, a.theme, a.template)
-        html = render_html(path.read_text(encoding="utf-8-sig"), stats, story)
+        html = assemble(path, stats, story, a.music)
         a.out.parent.mkdir(parents=True, exist_ok=True)
         with a.out.open("x", encoding="utf-8", newline="\n") as f:
             f.write(html)
