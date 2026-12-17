@@ -1,13 +1,18 @@
 #!/usr/bin/env python3
-"""Validate the public projection and write a self-contained offline album."""
+"""Validate the public projection and write a self-contained offline yearbook."""
 import argparse
 import calendar
 import datetime as dt
 import json
+from html.parser import HTMLParser
 from pathlib import Path
 import re
 from analyze import KNOWN
 
+ASSETS = Path(__file__).resolve().parent.parent / "assets"
+THEMES = ("fieldnotes", "album")
+MARKER = "__YEARBOOK_DATA__"
+CSP = """<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">"""
 SENSITIVE = re.compile(
     r"(?i)(?:https?://|file://|/Users/|/home/|[a-z]:[\\/]Users[\\/]|"
     r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b|"
@@ -67,18 +72,23 @@ def validate_story(story, year):
     require(isinstance(story, dict), "故事应为 JSON 对象")
     result = {k: field(story, k, cap) for k, cap in (
         ("title", 54), ("subtitle", 200), ("scope", 700), ("closing", 54), ("takeaway", 200))}
+    result["theme"] = field(story, "theme", 64, True)
+    result["tagline"] = field(story, "tagline", 120, True)
     result["sticker"] = field(story, "sticker", 10, True)
     result["demo"] = story.get("demo") is True
     chapters = story["chapters"]
-    require(isinstance(chapters, list) and 0 < len(chapters) <= 60, "需要 1 至 60 页真实故事")
+    require(isinstance(chapters, list) and 0 < len(chapters) <= 60, "需要 1 至 60 章故事")
     result["chapters"] = []
     for c in chapters:
-        require(isinstance(c, dict) and count(c["part"], 5) > 0, "part 应为 1 至 5")
-        p = {"part": c["part"], "title": field(c, "title", 54), "body": field(c, "body", 240),
-             "quote": field(c, "quote", 80, True), "note": field(c, "note", 240, True)}
-        p["art"] = c.get("art") or ("calendar", "voice", "mix", "ticket", "record")[p["part"]-1]
-        require(p["art"] in ("calendar", "voice", "mix", "ticket", "record"), "art 图形名称不支持")
-        require(isinstance(c["evidence"], list) and 1 <= len(c["evidence"]) <= 16, "每一页都要有带日期的依据")
+        require(isinstance(c, dict), "章节应为 JSON 对象")
+        p = {"title": field(c, "title", 54), "body": field(c, "body", 240),
+             "quote": field(c, "quote", 80, True), "note": field(c, "note", 240, True),
+             "section": field(c, "section", 64, True), "art": field(c, "art", 64, True)}
+        if "part" in c:
+            require(type(c["part"]) is int and c["part"] > 0, "part 应为正整数")
+            p["part"] = c["part"]
+        require(re.fullmatch(r"[\w.-]*", p["art"]), "art 请使用短标识符")
+        require(isinstance(c["evidence"], list) and 1 <= len(c["evidence"]) <= 16, "每一章都要有带日期的依据")
         p["evidence"] = []
         for e in c["evidence"]:
             date = dt.date.fromisoformat(e["date"])
@@ -88,24 +98,97 @@ def validate_story(story, year):
     return result
 
 
+class OfflineTemplate(HTMLParser):
+    """Reject common mistakes in reviewed templates. This is not a JS sandbox."""
+
+    def __init__(self):
+        super().__init__()
+        self.head = None
+        self.in_data = False
+        self.has_data = False
+
+    def handle_starttag(self, tag, attrs):
+        attr = dict(attrs)
+        if tag == "head":
+            require(self.head is None, "模板只能有一个 head")
+            line, col = self.getpos()
+            self.head = line, col + len(self.get_starttag_text())
+        require(tag not in ("base", "iframe", "frame", "object", "embed"), "不支持外部嵌入")
+        if tag == "meta":
+            require((attr.get("http-equiv") or "").strip().lower() != "refresh", "禁止页面跳转")
+        if tag == "script":
+            require(self.head is not None and "src" not in attr, "脚本必须内联，且在 head 开始之后")
+            self.in_data = attr.get("id") == "data" and attr.get("type") == "application/json"
+        for name, value in attrs:
+            if name in ("src", "href", "xlink:href", "action", "formaction", "poster",
+                        "srcset", "imagesrcset", "ping", "background", "manifest"):
+                value = (value or "").strip().lower()
+                require(value.startswith("#") or
+                        (tag in ("img", "image", "audio", "video", "source", "link")
+                         and name not in ("srcset", "imagesrcset", "ping")
+                         and value.startswith(("data:", "blob:"))), "模板不能引用外链或本地文件")
+
+    def handle_endtag(self, tag):
+        if tag == "script":
+            self.in_data = False
+
+    def handle_data(self, data):
+        if self.in_data and data.strip() == MARKER:
+            self.has_data = True
+
+
+def render_html(template, stats, story):
+    template = template.replace("__ALBUM_DATA__", MARKER)  # Legacy templates.
+    check = OfflineTemplate()
+    check.feed(template)
+    check.close()
+    require(check.head is not None, "模板需要显式的 <head>")
+    require(template.count(MARKER) == 1 and check.has_data,
+            '模板需含唯一的 <script id="data" type="application/json">__YEARBOOK_DATA__</script>')
+    require(not re.search(r"(?i)@import\b|\b(?:javascript|vbscript)\s*:|"
+                          r"\b(?:fetch|sendBeacon|import|window\.open|location\.(?:assign|replace))\s*\(|"
+                          r"\b(?:XMLHttpRequest|WebSocket|EventSource)\b|"
+                          r"""\b(?:src|href|location(?:\.href)?)\s*=\s*['"`](?:https?:)?//""",
+                          template), "请移除模板中的网络请求、跳转或外部脚本")
+    for url in re.findall(r"(?i)\burl\(([^)]*)\)", template):
+        require(url.strip().strip("'\"").lower().startswith(("#", "data:", "blob:")),
+                "样式必须使用内联资源")
+    line, col = check.head
+    pos = sum(len(row) + 1 for row in template.split("\n", line - 1)[:-1]) + col
+    template = template[:pos] + CSP + template[pos:]
+    data = json.dumps([stats, story], ensure_ascii=True, allow_nan=False, separators=(",", ":"))
+    data = data.replace("<", r"\u003c").replace(">", r"\u003e").replace("&", r"\u0026")
+    return template.replace(MARKER, data)
+
+
+def select_template(story, theme=None, custom=None):
+    if custom:
+        require(custom.suffix.lower() == ".html" and custom.is_file(), "请提供已审查的本地 .html 模板")
+        story["theme"] = story["theme"] or "custom"
+        return custom
+    choice = theme or story["theme"] or "fieldnotes"
+    require(choice in THEMES, "自定义主题需通过 --template 指定已审查的本地 HTML 模板")
+    story["theme"] = choice
+    return ASSETS / (choice + ".html")
+
+
 def main():
     ap = argparse.ArgumentParser(description="用核实过的成稿和汇总数据生成一份离线网页")
     for name in ("stats", "story", "out"):
         ap.add_argument("--"+name, type=Path, required=True)
+    ap.add_argument("--theme", choices=THEMES, help="内置主题，默认使用 story.theme 或 fieldnotes")
+    ap.add_argument("--template", type=Path, help="已人工审查的本机单文件 HTML，优先于 --theme")
     a = ap.parse_args()
     try:
         require(a.out.suffix.lower() == ".html", "输出文件需要 .html 扩展名")
         stats = validate_stats(json.loads(a.stats.read_text(encoding="utf-8-sig")))
         story = validate_story(json.loads(a.story.read_text(encoding="utf-8-sig")), stats["year"])
-        template = (Path(__file__).resolve().parent.parent / "assets" / "album.html").read_text(encoding="utf-8")
-        data = json.dumps([stats, story], ensure_ascii=True, allow_nan=False, separators=(",", ":"))
-        data = data.replace("<", r"\u003c").replace(">", r"\u003e").replace("&", r"\u0026")
-        require(template.count("__ALBUM_DATA__") == 1, "模板不完整")
-        html = template.replace("__ALBUM_DATA__", data)
+        path = select_template(story, a.theme, a.template)
+        html = render_html(path.read_text(encoding="utf-8-sig"), stats, story)
         a.out.parent.mkdir(parents=True, exist_ok=True)
         with a.out.open("x", encoding="utf-8", newline="\n") as f:
             f.write(html)
-        print(f'{len(story["chapters"])+2} 页，{stats["activeDays"]} 个活跃日。{a.out}')
+        print(f'{len(story["chapters"])} 章，{stats["activeDays"]} 个活跃日。{a.out}')
     except FileExistsError:
         ap.error("文件已存在，请换个文件名，保留原有作品")
     except (ValueError, TypeError, KeyError, OSError, AttributeError, OverflowError) as exc:

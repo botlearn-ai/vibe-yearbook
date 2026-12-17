@@ -2,7 +2,7 @@
 
 ## 从一堆对话里选哪几条
 
-先按月列出作品、失败和原话，再串同一件事的第一次、转折和最后一次。查看一个月以前后的同类消息，留意项目更名、不同工作树和跨端重开。只摘能让人认出自己的细节。先选值得讲的 3 至 6 个发现，有更多好材料再加页。
+先按月列出作品、失败和原话，再串同一件事的第一次、转折和最后一次。查看一个月以前后的同类消息，留意项目更名、不同工作树和跨端重开。只摘能让人认出自己的细节。按素材质量决定长短，一段足够精彩的经历也能撑起一份年报。
 
 | 看到的线索 | 接着查 | 可能推翻它的证据 |
 | --- | --- | --- |
@@ -19,7 +19,7 @@
 
 ## story.json
 
-仅允许下面这些交付字段。时间是统一到用户时区后的日期。所有文案都是纯文本。个人报告不填 `demo`（虚构演示专用）。不把示例数字、作品、句式当成用户事实。相同章节可多页，1 至 5 对应主文的五章。
+以下仅是随包渲染器的数据格式，自写 HTML 可以自行组织资料。时间是统一到用户时区后的日期。所有文案都是纯文本。个人报告不填 `demo`（虚构演示专用）。不把示例数字、作品、句式当成用户事实。每个条目是一段有日期依据的材料。可以在同一幅画里合用多段，也可分开展示。
 
 ```json
 {
@@ -28,7 +28,7 @@
   "scope": "覆盖本机两款助手的可读对话。旧电脑没有纳入。作品状态核对到最后一份日志。",
   "chapters": [
     {
-      "part": 1,
+      "section": "阳台观察",
       "title": "花盆成了第一个用户",
       "body": "春天，我只问了一次土壤湿度。到了夏天，窗边的小屏幕已经每天亮一次。",
       "art": "calendar",
@@ -46,7 +46,42 @@
 ```
 
 - 示例完全虚构，不能直接展示给用户。`title` 和 `closing` 用短句，建议各 10 至 20 字，可用 JSON 的换行转义分两行。`subtitle`、`takeaway` 适合一到三句。`scope` 必填，写实际覆盖和局限，不放设备主机名或路径。
-- 每页必填 `part`、`title`、`body` 和至少一项 `evidence`。`date` 只写年内能核实的 YYYY-MM-DD。`fact` 是读者能理解的现场细节。`quote` 可选，只限可安全公开的短原话。改写的内容放在 `body` 或 `fact`。`note` 可选，写反例、留白或证据边界。标题先让人好奇，正文给出能独立读懂的回答。
-- `art` 可选。`calendar` 为逐日节奏，`mix` 为每月助手分布，`ticket` 为按日期排的证据票根，`voice` 为原话与音轨，`record` 为唱片。自动模式按章节选择。可以用 `sticker` 给封面加一个来自用户经历的短词，最多 10 字。
-- 同章多页按时间或反转排列。只保留有证据的章节。长文缩短到每页一个发现，把深入分析分散到读者能主动展开的依据里。试读时遮掉名字和数字，若所有人的故事都能用，就再找一个只有这位用户才会说的细节。
-- 结果必须让读者分得清可运行原型、后续使用、上线、能力掌握，区分消息、会话、成功次数、持续天数和设备数量。没有读数的日期只表示没有可用记录。
+- 每段必填 `title`、`body` 和至少一项 `evidence`。`date` 只写年内能核实的 YYYY-MM-DD。`fact` 是读者能理解的现场细节。`quote` 可选，只限可安全公开的短原话。改写的内容放在 `body` 或 `fact`。`note` 可选，写反例、留白或证据边界。标题先让人好奇，正文给出能独立读懂的回答。
+- `section` 可按内容自拟分组名。`part` 是可选的正整数分组号，无须连续。`art` 是可选的绘图标识，可按自己的画面取名。三者都可省略。手记可用 `leaf`、`beetle`、`flower`、`seed`、`butterfly`，缺省时轮换插图。内置唱片认识 `calendar`、`mix`、`ticket`、`voice`、`record`。`sticker` 为可选的短词，最多 10 字。
+- 渲染器接受 1 到 60 段，每段 1 到 16 项证据。总标题、段标题和收尾标题限 54 字，副标题和收尾正文限 200 字，`scope` 限 700 字。每段正文与注解各限 240 字，原话 80 字，单项事实 220 字。`theme`、`section` 和 `art` 各限 64 字，`tagline` 限 120 字。
+- 明确区分消息、会话、成果、活跃日和设备数。无读数的一天仅表示没有可用记录。试读时遮掉名字和数字，若所有人都能套用，就再找一个只有这位用户才会说的细节。
+
+## 让视觉选择改变讲法
+
+假设虚构故事里有两个人没起床，喂猫的平板却记下两顿早餐。可以把它做成一张垂直展开的厨房小票，读者撕开第二联才发现两次只隔一分钟。也可以画成无对白漫画，给读者看桌面和墙上两种高度，让猫的姿势解释为什么把按钮改成长按也没用。两种方案的叙述次序和读者动作不同。不要只把同一个版面从米色换成深色。
+
+设计稿先确定一个能辨认的首屏、能解释事实的图像或动作、完整的阅读路径和呼应开头的结尾。选择自由，优先保证文字清楚、手指点得到、没有悬停也能读。长卷、图册、小游戏、时间线都可以。不需要每次都加入动画、音乐、封面、海报或目录。
+
+## 自制模板入口
+
+`--template` 可接受自行编写、已审查的本机 HTML，优先于 `--theme` 和故事里的 `theme`。后两者依次选择内置模板。使用自制模板时可给 `theme` 取自己的名字，不必登记进脚本。下列骨架演示如何取数据，交付时再做完整视觉、故事、依据与范围。
+
+```html
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>年报</title></head>
+<body><main></main>
+<script id="data" type="application/json">__YEARBOOK_DATA__</script>
+<script>
+const [stats,book]=JSON.parse(document.getElementById('data').textContent);
+const main=document.querySelector('main');
+function line(tag,value){const node=document.createElement(tag);node.textContent=value;main.append(node)}
+line('h1',book.title);
+line('p',book.subtitle);
+for(const c of book.chapters){
+  line('h2',c.title);line('p',c.body);
+  if(c.quote) line('blockquote',c.quote);
+  for(const e of c.evidence) line('p',e.date+' · '+e.fact);
+  if(c.note) line('p',c.note);
+}
+line('h2',book.closing);line('p',book.takeaway);
+line('p',stats.year+' · '+book.scope);
+</script></body></html>
+```
+
+`stats` 包含 `year`、`messages`、`sessions`、`activeDays`、`devices`、`first`、`last`、逐日条数 `days`、各助手总条数 `runtimes`、各助手的十二个月条数 `monthly`。设备数为 0 表示未知。`book` 提供已校验的故事字段。老模板的 `__ALBUM_DATA__` 仍可用。渲染器会嵌入离线安全策略，但不能保证陌生脚本安全，模板仍需审查。

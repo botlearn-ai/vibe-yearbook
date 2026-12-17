@@ -23,12 +23,14 @@ dialog{background:var(--paper);color:var(--ink);border:2px solid var(--ink);widt
 <footer><button class="round" id="play" aria-label="播放"></button><div class="timeline"><div class="row"><span id="track">YEAR MIX</span><span id="counter"></span></div><canvas id="wave" role="slider" tabindex="0" aria-label="按故事跳转" aria-valuemin="1"></canvas></div><button id="mute">静音</button><div class="player"><button id="prev" class="round" aria-label="上一页"></button><span id="count"></span><button id="next" class="round" aria-label="下一页"></button></div></footer>
 </div>
 <dialog id="dialog"><div class="row bar"><h2 id="sheetTitle"></h2><button class="round" id="close" aria-label="关闭">×</button></div><div id="sheet"></div></dialog>
-<script id="data" type="application/json">__ALBUM_DATA__</script>
+<script id="data" type="application/json">__YEARBOOK_DATA__</script>
 <script>
 'use strict';
 const [s,book]=JSON.parse(document.getElementById('data').textContent),$=id=>document.getElementById(id),fmt=n=>n.toLocaleString('zh-CN'),pad=n=>String(n).padStart(2,'0');
-const chapters=['序曲','我的创造宇宙','连我自己都没发现','我和 AI 的爱恨情仇','为了偷懒，我可真忙','如果明天 AI 忘了我','尾声'];
-const list=[{part:0,title:book.title,body:book.subtitle,art:'record'},...book.chapters,{part:6,title:book.closing,body:book.takeaway,art:'record'}];
+const arts=['calendar','voice','mix','ticket','record'];
+const list=[{part:0,section:'序曲',title:book.title,body:book.subtitle,art:'record'},
+ ...book.chapters.map((c,i)=>({...c,section:c.section||('故事 '+(c.part||i+1)),part:i%5+1,art:arts.includes(c.art)?c.art:arts[i%5]})),
+ {part:6,section:'尾声',title:book.closing,body:book.takeaway,art:'record'}];
 const ink='#191815',pap='#fff8e6',red='#ff5634',yellow='#ffda42',blue='#9bdaff',lilac='#bbaaff',green='#c7f362',pink='#ffaece',colors=[red,'#8664d4','#4686cf','#6dae3c','#c45380','#a26736'];
 const nums=Object.entries(s.runtimes).sort((a,b)=>b[1]-a[1]),peak=Math.max(...s.days),norm=n=>Math.log(1+n)/Math.log(1+peak);
 const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
@@ -95,8 +97,8 @@ function go(n){
  pos=Math.min(last,Math.max(0,n));beats=0;
  const t=list[pos],p=t.part;
  document.body.style.setProperty('--tint',['#fff0c8','#ffcc61',pink,blue,green,lilac,'#ffbd54'][p]);
- $('part').textContent=p===0?'我的 Vibe Coding 年报':p===6?totalText:chapters[p];
- $('tag').textContent=p===0?'SIDE A':p===6?'END':'CH '+pad(p);
+ $('part').textContent=p===0?'我的 Vibe Coding 年报':p===6?totalText:t.section;
+ $('tag').textContent=p===0?'SIDE A':p===6?'END':'CH '+pad(pos);
  $('art').innerHTML='<svg viewBox="0 0 440 350" aria-hidden="true">'+art(t)+'</svg>';
  $('art').setAttribute('aria-label',({calendar:'全年使用日历，活跃 '+s.activeDays+' 天',mix:'逐月使用，详情见统计',voice:'原话和全年节奏',ticket:'依据预览',record:totalText})[t.art]);
  $('body').textContent=t.body;$('title').textContent=t.title;$('title').classList.toggle('long',Array.from(t.title).length>21);
@@ -133,7 +135,7 @@ function toggle(){if(playing){stop();return}if(pos===last&&beats>=duration()){go
 function sheet(title){stop();$('sheet').replaceChildren();$('sheetTitle').textContent=title;$('dialog').showModal();$('dialog').scrollTop=0}
 function add(tag,txt,c=''){let e=document.createElement(tag);e.className=c;e.textContent=txt;$('sheet').append(e);return e}
 function evidence(){const t=list[pos];sheet('故事背后');add('h3',t.title);if(t.quote)add('p','「'+t.quote+'」');for(const e of t.evidence){add('time',e.date);add('p',e.fact)}if(t.note){add('h3','还有一个细节');add('p',t.note)}add('button','继续读','btn').onclick=()=>{$('dialog').close();go(pos+1)}}
-$('menu').onclick=()=>{sheet('曲目 · '+list.length+' 页');let prev=-1;list.forEach((t,i)=>{if(prev!==t.part)add('h3',chapters[t.part]);prev=t.part;const b=add('button','','pick');const no=document.createElement('b');no.textContent=pad(i+1);b.append(no,document.createTextNode(t.title));b.onclick=()=>{$('dialog').close();go(i)}})};
+$('menu').onclick=()=>{sheet('曲目 · '+list.length+' 页');let prev=-1;list.forEach((t,i)=>{if(prev!==t.section)add('h3',t.section);prev=t.section;const b=add('button','','pick');const no=document.createElement('b');no.textContent=pad(i+1);b.append(no,document.createTextNode(t.title));b.onclick=()=>{$('dialog').close();go(i)}})};
 $('stats').onclick=()=>{
  sheet('这份年报怎么算');if(book.demo)add('p','本页展示虚构样本，所有数据和故事仅供演示。');
  add('h3',totalText);add('p','最早和最晚记录为 '+s.first+' 与 '+s.last+'。'+(s.devices?'涉及 '+s.devices+' 台可识别设备。':'设备数量未知。'));add('p',book.scope);

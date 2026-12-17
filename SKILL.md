@@ -1,11 +1,11 @@
 ---
 name: vibe-yearbook
-description: Generate a personal, evidence-backed Vibe Coding year in review as an offline, shareable HTML story. Use for Agent 年报、AI 编程年度总结、跨助手会话回顾 or coding wrapped across Claude Code (CC), Codex, WorkBuddy, OpenClaw and other chat histories.
+description: Generate a personal, evidence-backed Vibe Coding year in review as an offline, shareable HTML story with a bespoke visual theme and structure. Use for Agent 年报、AI 编程年度总结、跨助手会话回顾 or coding wrapped across Claude Code (CC), Codex, WorkBuddy, OpenClaw and other chat histories.
 ---
 
 # Vibe Yearbook · 让这一年有个故事
 
-交付一个能双击打开、手机可读、可转发的单文件 HTML。用用户的语言讲故事。最值得写的一页，应让本人想起某个具体现场，让朋友读完能复述。用户只要报告时，直接做完，别只给大纲、脚本或安装教程。
+交付一个能双击打开、手机可读、可转发的单文件 HTML。用用户的语言讲故事。每次根据这份历史重新设计主题、叙事、排版和互动。用户点名的风格优先。最值得写的一页，应让本人想起某个具体现场，让朋友读完能复述。用户只要报告时，直接做完，别只给大纲、脚本或安装教程。
 
 ## 从 URL 开始
 
@@ -32,26 +32,29 @@ python scripts/analyze.py --year YYYY --out WORK/analysis WORK/local/events.json
 - 读各机 `coverage.json`、分析目录的 `stats.json` 和私有 `leads.md`。检查异常月份、同名工具、重试和自动消息，核对分项总和。排除不可靠来源，记录口径。工具未识别、旧格式、数据库、导出和缺权限见 [来源指南](https://vibe-yearbook.zhangzhehian.chatgpt.site/references/sources.md) 或本地 `references/sources.md`。
 - 从候选里回看少量前后文，优先用用户原话对照后来一次复访、改动、实际运行或作品。需要时只读核对获准的本地项目。仅有导出时把成果写成「本人提到」，不要推断部署或复用。把每个关键判断的时间、定位、依据、反例和缺口记入私有 `WORK/evidence.md`。禁止把整份记录粘进模型、上传网站或嵌入交付物。原话过于私密就改写并去掉引号。
 
-## 3　编辑一张只属于这个人的唱片
+## 3　从细节找主线
 
-先找故事，再选章节。沿八条线索取证，关注做了什么、怎么选工具、学会了什么、怎么协作、哪里失望、自动化的代价、跨界探索、前后变化。把它们串成下面五章，篇幅跟证据走。证据不够就合并或跳过，别用通用金句补齐。
+把年度创造、工具迁移、能力突破、协作进化、信任与失败、自动化、兴趣与探索、个人成长当作八条调查线索。逐项看有没有值得写的事。按证据选材，允许几条线索汇入同一个故事。不要把清单照抄成目录。
 
-1. **我的创造宇宙**。选几个随口一提的想法往后追。哪一个只看到原型，哪一个后来还在用，哪一个衍生出了第二件作品？找不到下文就写到最后一个证据为止。
-2. **连我自己都没发现**。找两个不同项目里重复出现的具体动作。把用户说想做的事和实际花精力做的事放在一起。先找反例，只有一个场景就讲一次趣事，别给人贴标签。
-3. **我和 AI 的爱恨情仇**。定位换主力的那几天，把同一个项目和两台机器拆开重算。借救场、返工、争执和真正的任务交接讲关系。用量不能证明动机，同日使用不能证明合作。只有一款助手就写它什么时候赢得或失去信任。
-4. **为了偷懒，我可真忙**。把交出去的活和新增的盯进度、验收、维护一起算。核对一次「成功」到底完成了什么。没有手工基线别估省下的时间。
-5. **如果明天 AI 忘了我**。不删除数据，试着只靠作品、规则、测试或交接文件恢复一个故事。什么仍可复用，什么能力还没有证据？回到开头那个问题，用一件实物或一句真实的话收尾。
+试着追问：哪句随口说的愿望做出了东西，几个月后还能找到它吗？哪句话说了很多遍，每次说完又做了什么？年初和年末卡在同一件事上时，解决办法变了吗？把人说想学的东西和实际做的东西摆在一起，会有什么意外？假设只剩作品、测试或交接文件，还能接着干哪件事？
 
-先找一个能贯穿首尾的私人反差。每页一件事、一个让人停下来的标题、几句话讲完。日期和依据给读者点开看。避免人格评判、职场套话、虚构排名和强行成长。对自己最满意的结论做一次反向核查，发现相反证据就改正文。更具体的写法见 `references/editorial.md`。
+每个重要判断配日期、现场和下文。主动找一个能推翻主线的例子，必要时改标题。换工具先在同一项目和不同设备上重算。并用、接手和委派分开写。自动任务要核对业务结果。区分试做、复用、上线与学会。没有依据就留白，不能用消息量猜动机、用测试通过推算能力或用任务次数估算省下的时间。写作细节见 [选材与故事格式](https://vibe-yearbook.zhangzhehian.chatgpt.site/references/editorial.md)。
 
-## 4　做出网页并验收
+## 4　为这一个人设计网页
 
-按 [故事格式](https://vibe-yearbook.zhangzhehian.chatgpt.site/references/editorial.md) 或包内 `references/editorial.md`写 `WORK/story.json`，再运行下列命令。无需模板时也可自制同等完成度的页面。
+- 用户给了审美或交互偏好就保留。先分清用户喜欢参考作品的哪一点。只说「像某个 App 的年度回顾」时，借鉴揭晓节奏和分享体验，别自动套它的品牌、配色或行业主题。
+- 风格开放时，在工作稿里提出两个差异明显的构想。各写出一个真实细节、开场画面、读者能做的动作和结尾。选能讲清关键反差的那个，直接制作。换个人还能原样使用的设计需要再想一层。重做时对照前版，至少在叙事和视觉构图上有实质变化。
+- 主题、文体、章名、章数、顺序、长卷或分页、图形、声音、动效和分享方式都由内容决定。无需遵循固定章节或按工具排名。可以极简静读，也可以让读者参与揭晓。比如切换机器看到结论反过来、拖动滑块对照改前改后。让图形或交互提供新信息。音频仅在确有作用时加入，需用户触发且能关闭。
+- 先把最有意思的冲突写在开头。每个段落给出一个读者能复述的发现。用结尾回应开场，留下一个适合截图的具体画面或一句话。统计范围、证据和局限要方便查阅，别打断主线。
+
+## 5　实现和验收
+
+推荐按包内 `references/editorial.md` 写 `WORK/story.json`，自己设计本地模板 `WORK/design.html`。把已审查的模板交给渲染器，使用 `<head>` 和唯一的 `<script id="data" type="application/json">__YEARBOOK_DATA__</script>`。脚本用 `const [stats,book]=JSON.parse(document.getElementById('data').textContent)` 取数，以 `textContent` 插入文案。图形可用内联 SVG、CSS 或 Canvas。
 
 ```sh
-python scripts/render.py --stats WORK/analysis/stats.json --story WORK/story.json --out OUTPUT/year-in-review-YYYY.html
+python scripts/render.py --stats WORK/analysis/stats.json --story WORK/story.json --template WORK/design.html --out OUTPUT/year-in-review-YYYY.html
 ```
 
-网页须独立离线、无外部字体或请求，有开场、故事、收尾、统计范围、上一页和下一页、手机触控、按需播放、静音与海报保存。故事跳转要能用。避免把全部证据挤在主屏。若自己实现，所有原话必须以文本安全插入，不得作为 HTML 或代码解释。
+也可以完全自写单文件 HTML，保留证据、隐私和离线标准，不受示例数据结构限制。用户要求快速生成或环境无法自制时，可将上面的 `--template WORK/design.html` 换成 `--theme fieldnotes`（纵向观察手记）或 `--theme album`（可听的唱片）。它们是两份示例，风格选择不限于此。没有任何模板参数且未指定主题时，命令行回退到手记。
 
-实际打开产物，检查窄屏、桌面、长标题、翻页、证据展开、海报、静音和离线资源。无浏览器时至少静态检查并说明限制。交付前搜索隐私泄露，包括隐藏 JSON、文件路径、ID、凭据、客户和第三方信息。只交付成品与必要说明。默认不部署用户年报；公开分享需用户另行明确授权。最后给出可打开的文件、覆盖期、关键限制，以及一句值得点开的发现。
+实际打开网页，检查手机和桌面、长标题、离线阅读、触控和键盘操作，逐一验证设计中用到的互动和分享功能。减少动态效果时也能读完。无浏览器时至少静态检查并说明限制。不得依赖外部字体、脚本、请求或联网服务。所有对话内容都按文本处理，禁止作为 HTML 或代码执行。检查正文、内嵌数据、图片、元数据及下载物，去掉私人路径、ID、凭据、客户和第三方敏感信息。只交付成品与必要说明。默认不部署个人年报，公开需明确授权。交付时附上可打开的文件、覆盖期、关键限制和一句值得点开的发现。
