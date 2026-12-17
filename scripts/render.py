@@ -4,6 +4,7 @@ import argparse
 import calendar
 import datetime as dt
 import json
+import os
 from html.parser import HTMLParser
 from pathlib import Path
 import re
@@ -216,13 +217,30 @@ def main():
     ap.add_argument("--theme", choices=THEMES, help="内置主题，默认使用 story.theme 或 show")
     ap.add_argument("--template", type=Path, help="已人工审查的本机单文件 HTML，优先于 --theme")
     ap.add_argument("--music", type=Path, help="可选，嵌入有使用权的本地 MP3，保留按日生成的配乐以供切换")
+    ap.add_argument("--review", type=Path, help="同时复核成稿内的私有 cases，写入新 .md 文件")
     a = ap.parse_args()
     try:
         require(a.out.suffix.lower() == ".html", "输出文件需要 .html 扩展名")
         stats = validate_stats(json.loads(a.stats.read_text(encoding="utf-8-sig")))
-        story = validate_story(json.loads(a.story.read_text(encoding="utf-8-sig")), stats["year"])
+        draft = json.loads(a.story.read_text(encoding="utf-8-sig"))
+        story = validate_story(draft, stats["year"])
+        if a.review:
+            from audit import audit
+            require(a.review.suffix.lower() == ".md", "复核文件需用 .md 扩展名")
+            require("cases" in draft, "合并复核时在私有成稿顶层写入 cases")
+            matrix = json.loads(a.stats.with_name("projects.json").read_text(encoding="utf-8"))
+            require(matrix["year"] == stats["year"] and
+                    sum(m["messages"] for m in matrix["monthly"].values()) == stats["messages"],
+                    "请使用与 stats.json 相同批次的 projects.json")
+            review = audit(matrix, story, draft)
         path = select_template(story, a.theme, a.template)
         html = assemble(path, stats, story, a.music)
+        if a.review:
+            require(not a.out.exists() and not a.out.is_symlink(), "请更换输出文件名")
+            a.review.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            with open(a.review, "x", encoding="utf-8", opener=lambda p, f: os.open(p, f, 0o600)) as f:
+                f.write(review+"\n")
+            print(review.split("## 编辑复核")[-1].strip())
         a.out.parent.mkdir(parents=True, exist_ok=True)
         with a.out.open("x", encoding="utf-8", newline="\n") as f:
             f.write(html)

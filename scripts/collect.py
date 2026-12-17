@@ -12,6 +12,7 @@ import sqlite3
 import sys
 from contextlib import closing
 from pathlib import Path
+from history_cache import HistoryCache, private_directory, signature, source_id
 
 ALIASES = {"cc": "Claude Code", "claude": "Claude Code", "claudecode": "Claude Code",
            "codex": "Codex", "openclaw": "OpenClaw", "pi": "Pi", "gemini": "Gemini CLI",
@@ -145,17 +146,19 @@ def paths(root, runtime, auto, stats):
                 stats["excluded"]["archived_or_compressed_files"] += 1
 
 
-def rows(path, stats):
+def rows(path, stats, with_lines=False):
     with path.open("rb") as stream:
         if path.suffix.lower() == ".json":
             content = json.load(stream)
-            yield from content if isinstance(content, list) else [content]
+            for row in content if isinstance(content, list) else [content]:
+                yield (None, row) if with_lines else row
         else:
-            for line in stream:
+            for n, line in enumerate(stream, 1):
                 if not line.strip():
                     continue
                 try:
-                    yield json.loads(line.decode("utf-8-sig"))
+                    row = json.loads(line.decode("utf-8-sig"))
+                    yield (n, row) if with_lines else row
                 except (ValueError, RecursionError):
                     stats["errors"]["invalid_json_line"] += 1
 
@@ -176,6 +179,8 @@ def automated(r):
         return True
     source = [r.get(k) for k in ("source", "origin", "promptSource", "turnOrigin", "sessionKey",
                                 "thread_source", "provenance", "threadSource", "chatType", "kind")]
+    if not any(source):
+        return False
     return bool(re.search(r"cron|sub[ _-]?agent|automati(?:on|c)|scheduled|heartbeat|task.notification|"
                           r"guardian.review|delegat|inter.session|\bsystem\b|:group:|:channel:|\bgroup\b",
                           str(source), re.I))
@@ -251,7 +256,7 @@ def records(path, runtime, stats, blocked, projects):
             stats["excluded"]["external_sender"] += 1
             return
         yield {"session": session, "project": project, "ts": when, "text": text(value)}
-    for r in rows(path, stats):
+    for line, r in rows(path, stats, with_lines=True):
         if not isinstance(r, dict):
             continue
         if runtime == "OpenClaw" and path.name == "sessions.json" and path.parent.name == "sessions":
@@ -274,7 +279,9 @@ def records(path, runtime, stats, blocked, projects):
             continue
         if runtime == "Gemini CLI" and r.get("sessionId"):
             sid = r["sessionId"]
-        yield from unpack(r, sid, project)
+        for row in unpack(r, sid, project):
+            row["line"] = line
+            yield row
 
 
 def codex_db(path, blocked, projects, stats):
@@ -332,74 +339,186 @@ def clean(row, label):
     return body
 
 
-def gather(args, zone, sources):
-    cutoff = dt.datetime.now(dt.timezone.utc)
+def _source_files(path, runtime, auto, stats):
+    path = path.expanduser().absolute()
+    if nested_file(path) or restricted(path) or path == Path.home() or not path.name:
+        stats["errors"]["unauthorized_or_link"] += 1
+        return []
+    if sys.platform == "darwin" and len(path.parts) > 1 and path.parts[1] in ("tmp", "var"):
+        path = path.resolve()
+    if not path.exists():
+        stats["errors"]["missing"] += 1
+        return []
+    if runtime in SPECIAL:
+        from workbuddy import source_files
+        return list(source_files(runtime, path))
+    return sorted(paths(path, runtime, auto, stats),
+                  key=lambda p: (p.suffix not in SQL, p.name == "history.jsonl"))
+
+
+def _read_file(file, runtime, stats, blocked, projects):
+    if runtime in SPECIAL:
+        from workbuddy import read_file
+        yield from read_file(runtime, file, stats)
+    elif file.suffix.lower() in SQL:
+        if runtime == "OpenClaw":
+            from clawdb import read_db
+            yield from read_db(file)
+        elif runtime == "Codex":
+            yield from codex_db(file, blocked, projects, stats)
+        else:
+            stats["errors"]["unsupported_sqlite"] += 1
+    else:
+        yield from records(file, runtime, stats, blocked, projects)
+
+
+def _file_rows(file, runtime, year, zone, cutoff, blocked, projects, cache, totals):
+    if nested_file(file):
+        totals["reads"] += 1
+        return [], {}, {"unauthorized_or_link": 1}
+    fingerprint = source_id(file) if cache else None
+    key = str(file)
+    saved = cache.previous.get(key) if fingerprint else None
+    if saved and saved["stat"] == fingerprint:
+        rows = [(dt.datetime.fromisoformat(when), sid, text, project, line, None)
+                for when, sid, text, project, line in saved["rows"]]
+        if all(row[0] <= cutoff for row in rows) and source_id(file) == fingerprint:
+            cache.current[key] = saved
+            totals["hits"] += 1
+            return rows, saved["excluded"], {}
+
+    totals["reads"] += 1
+    stats = {"excluded": collections.Counter(), "errors": collections.Counter()}
+    excluded = stats["excluded"]
+    rows = []
+    try:
+        for row in _read_file(file, runtime, stats, blocked, projects):
+            body = clean(row, runtime)
+            if not body:
+                excluded["empty_or_injected"] += 1
+                continue
+            try:
+                moment = stamp(row.get("ts"), zone)
+            except INVALID:
+                excluded["missing_or_invalid_date"] += 1
+                continue
+            if moment > cutoff:
+                excluded["after_cutoff"] += 1
+                continue
+            if moment.year != year:
+                excluded["other_year"] += 1
+                continue
+            sid = str(row.get("session") or file.stem)
+            rows.append((moment, sid, body, row.get("project"), row.get("line"), row.get("_legacy_path")))
+    except INVALID + (ImportError, KeyError) as ex:
+        stats["errors"][type(ex).__name__] += 1
+    if not rows:
+        excluded["sources_no_matching_inputs"] += 1
+    # A file that changes session eligibility or contains future timestamps must
+    # be re-read. DB metadata and the OpenClaw session registry are never cached.
+    if (fingerprint and not stats["errors"] and not excluded["machine_session"]
+            and not excluded["after_cutoff"] and not excluded["missing_or_invalid_date"]
+            and source_id(file) == fingerprint):
+        cache.current[key] = {"stat": fingerprint, "excluded": excluded,
+                              "rows": [[d.isoformat(), sid, body, p, line]
+                                       for d, sid, body, p, line, _ in rows]}
+    return rows, excluded, stats["errors"]
+
+
+def _runtime(task):
+    runtime, sources, year, zone, cutoff, device, root, version = task
+    # A DB or session registry can block an entire session in another source.
+    # Resolve these relationships only after all sources of this runtime ran.
+    blocked, projects = set(), {}
+    cache = HistoryCache(root, device, runtime, version) if root else None
+    totals = collections.Counter(hits=0, reads=0)
+    batches = []
+    for n, stats, files in sources:
+        values = []
+        for file in files:
+            rows, excluded, errors = _file_rows(file, runtime, year, zone, cutoff, blocked,
+                                                projects, cache, totals)
+            stats["excluded"].update(excluded)
+            stats["errors"].update(errors)
+            if rows:
+                values.append((str(file), rows))
+        batches.append((n, stats, values))
     result = []
-    stats_list = []
-    blocked, projects = collections.defaultdict(set), collections.defaultdict(dict)
-    for label, path in sources:
+    for n, stats, values in batches:
+        accepted = []
+        for file, rows in values:
+            for moment, sid, body, project, line, legacy in rows:
+                if sid in blocked:
+                    stats["excluded"]["machine_session"] += 1
+                    if cache:
+                        cache.current.pop(file, None)
+                    continue
+                accepted.append((moment, runtime, sid, body, project or projects.get(sid) or "",
+                                 stats, file, line, legacy))
+        result.append((n, stats, accepted))
+    if cache:
+        cache.save()
+    return result, totals
+
+
+def _workers(groups, requested):
+    active = [files for sources in groups.values() for _, _, files in sources if files]
+    count = sum(any(files for _, _, files in items) for items in groups.values())
+    if requested:
+        return max(1, min(requested, count))
+    # Starting interpreters can be slower than scanning a few small exports.
+    if count < 2:
+        return 1
+    if sum(map(len, active)) < 64:
+        try:
+            if sum(f.stat().st_size for files in active for f in files) < 2**21:
+                return 1
+        except OSError:
+            return 1
+    return min(count, os.cpu_count() or 1, 4)
+
+
+def gather(args, zone, sources, origins=None):
+    cutoff = dt.datetime.now(dt.timezone.utc)
+    root = getattr(args, "cache", None)
+    if root:
+        root = private_directory(root, nested_file)
+    version = signature(args.year, args.tz) if root else None
+    groups = collections.defaultdict(list)
+    for i, (label, path) in enumerate(sources):
         runtime = canon(label)
         stats = dict(runtime=runtime, files=0, accepted=0, excluded=collections.Counter(), errors=collections.Counter())
-        stats_list.append(stats)
-        path = path.expanduser().absolute()
-        if nested_file(path) or restricted(path) or path == Path.home() or not path.name:
-            stats["errors"]["unauthorized_or_link"] += 1
-            continue
-        if sys.platform == "darwin" and len(path.parts) > 1 and path.parts[1] in ("tmp", "var"):
-            path = path.resolve()
-        if not path.exists():
-            stats["errors"]["missing"] += 1
-            continue
-        group = blocked[runtime]
-        meta = projects[runtime]
-        files = ([path] if runtime in SPECIAL else
-                 sorted(paths(path, runtime, not args.source, stats),
-                        key=lambda p: (p.suffix not in SQL, p.name == "history.jsonl")))
-        for file in files:
-            stats["files"] += 1
-            before = len(result)
-            try:
-                if runtime in SPECIAL:
-                    from workbuddy import read_source
-                    data = read_source(runtime.lower(), file, stats)
-                elif file.suffix.lower() in SQL:
-                    if runtime == "OpenClaw":
-                        from clawdb import read_db
-                        data = read_db(file)
-                    elif runtime == "Codex":
-                        data = codex_db(file, group, meta, stats)
-                    else:
-                        stats["errors"]["unsupported_sqlite"] += 1
-                        continue
-                else:
-                    data = records(file, runtime, stats, group, meta)
-                for row in data:
-                    body = clean(row, runtime)
-                    if not body:
-                        stats["excluded"]["empty_or_injected"] += 1
-                        continue
-                    try:
-                        moment = stamp(row.get("ts"), zone)
-                    except INVALID:
-                        stats["excluded"]["missing_or_invalid_date"] += 1
-                        continue
-                    if moment > cutoff:
-                        stats["excluded"]["after_cutoff"] += 1
-                        continue
-                    if moment.year != args.year:
-                        stats["excluded"]["other_year"] += 1
-                        continue
-                    sid = str(row.get("session") or file.stem)
-                    result.append((moment, runtime, sid, body, row.get("project"), stats, file))
-                if len(result) == before:
-                    stats["excluded"]["sources_no_matching_inputs"] += 1
-            except INVALID + (ImportError, KeyError) as ex:
-                stats["errors"][type(ex).__name__] += 1
+        try:
+            files = _source_files(path, runtime, not args.source, stats)
+        except INVALID + (ImportError, KeyError) as ex:
+            stats["errors"][type(ex).__name__] += 1
+            files = []
+        stats["files"] = len(files)
+        groups[runtime].append((i, stats, files))
+
+    jobs = _workers(groups, getattr(args, "jobs", None))
+    tasks = [(name, items, args.year, zone, cutoff, args.device, root, version)
+             for name, items in groups.items()]
+    if jobs > 1:
+        from concurrent.futures import ProcessPoolExecutor
+        from concurrent.futures.process import BrokenProcessPool
+        try:
+            with ProcessPoolExecutor(max_workers=jobs) as pool:
+                completed = list(pool.map(_runtime, tasks))
+        except (BrokenProcessPool, PermissionError, NotImplementedError):
+            jobs = 1
+    if jobs == 1:
+        completed = list(map(_runtime, tasks))
+    parts, totals = [], collections.Counter(hits=0, reads=0)
+    for part, counts in completed:
+        parts.extend(part)
+        totals.update(counts)
+    # Restore original --source order before the stable chronological sort.
+    parts.sort(key=lambda item: item[0])
+    stats_list = [stats for _, stats, _ in parts]
+    result = [row for _, _, batch in parts for row in batch]
     events, seen = [], {}
-    for moment, rt, sid, body, project, stat, file in sorted(result, key=lambda e:e[0]):
-        if sid in blocked[rt]:
-            stat["excluded"]["machine_session"] += 1
-            continue
+    for moment, rt, sid, body, project, stat, file, line, legacy in sorted(result, key=lambda e:e[0]):
         uid = hashlib.sha256((rt + "\0" + sid).encode()).hexdigest()[:24]
         key = (uid, body)
         if key in seen:
@@ -408,11 +527,14 @@ def gather(args, zone, sources):
                 stat["excluded"]["duplicate"] += 1
                 continue
         seen[key] = (moment, file)
-        name = re.split(r"[/\\]", str(project or projects[rt].get(sid) or "").rstrip("/\\"))[-1]
+        name = re.split(r"[/\\]", str(project).rstrip("/\\"))[-1]
         events.append(dict(ts=moment.isoformat(), runtime=rt, session=uid,
                            device=args.device, project=name, text=body))
+        if origins is not None:
+            origins.append({"path": legacy or file, "line": line})
         stat["accepted"] += 1
-    coverage = dict(year=args.year, cutoff=cutoff.astimezone(zone).isoformat(), tz=args.tz, device=args.device, events=len(events),
+    coverage = dict(jobs=jobs, cache=dict(totals, enabled=bool(root)),
+                    year=args.year, cutoff=cutoff.astimezone(zone).isoformat(), tz=args.tz, device=args.device, events=len(events),
                     sessions=len({e["session"] for e in events}),
                     by_runtime=collections.Counter(e["runtime"] for e in events), sources=stats_list,
                     limits=["Only readable, timestamped user text. Deleted and unsupported histories are not counted.",
@@ -429,6 +551,8 @@ def main():
     parser.add_argument("--tz", default="local", help="local, UTC, or fixed ±HH:MM, e.g. --tz=-05:00")
     parser.add_argument("--source", action="append", help="LABEL=PATH (repeatable). Disables auto-discovery.")
     parser.add_argument("--device", default="local", help="Non-identifying device nickname")
+    parser.add_argument("--jobs", type=int, choices=range(1, 5), help="Runtime workers (default: auto, up to 4)")
+    parser.add_argument("--cache", type=Path, help="Optional private cache for unchanged JSONL and NDJSON")
     args = parser.parse_args()
     try:
         zone = timezone(args.tz)
@@ -448,17 +572,24 @@ def main():
                 sources.extend(workbuddy.defaults())
             except ImportError:
                 print("Optional workbuddy.py missing. Only core adapters available.", file=sys.stderr)
+        if nested_file(args.out.absolute()):
+            parser.error("Choose a private output directory without links")
         args.out.mkdir(mode=0o700, parents=True, exist_ok=True)
         output = args.out/"events.jsonl"
         details = args.out/"coverage.json"
-        if output.exists() or details.exists() or output.is_symlink() or details.is_symlink():
+        locations = args.out/"origins.jsonl"
+        if any(p.exists() or p.is_symlink() for p in (output, details, locations)):
             parser.error("Output exists. Choose another working directory.")
-        events, coverage = gather(args, zone, sources)
+        origins = []
+        events, coverage = gather(args, zone, sources, origins)
         def private(path, flags):
             return os.open(path, flags, 0o600)
         with open(output, "x", encoding="utf-8", opener=private) as stream:
             for event in events:
                 stream.write(json.dumps(event, ensure_ascii=False) + "\n")
+        with open(locations, "x", encoding="utf-8", opener=private) as stream:
+            for origin in origins:
+                stream.write(json.dumps(origin) + "\n")
         with open(details, "x", encoding="utf-8", opener=private) as stream:
             json.dump(coverage, stream, ensure_ascii=False, indent=2)
         print(json.dumps({k:coverage[k] for k in ("events","sessions","by_runtime")}))

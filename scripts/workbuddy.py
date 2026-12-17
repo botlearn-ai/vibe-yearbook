@@ -147,11 +147,12 @@ def _json_file(name, p, stats):
         if p.suffix.lower() == ".json":
             yield from _rows(name, json.load(f), p.stem, stats)
         else:
-            for line in f:
+            for n, line in enumerate(f, 1):
                 raw = _object(line)
                 if raw is None and line.strip():
                     _count(stats, "errors", "invalid_json_line")
-                yield from _rows(name, raw, p.stem, stats)
+                for event in _rows(name, raw, p.stem, stats):
+                    yield dict(event, line=n)
 
 
 def _opencode_db(db, stats):
@@ -206,10 +207,10 @@ def _legacy(root, stats):
                       if not _link(z) and not _protected(z) and z.is_file()]
             event = _event("OpenCode", {"info": meta, "parts": blocks}, s.name, stats=stats)
             if event:
-                yield event
+                yield dict(event, _legacy_path=str(f))
 
 
-def read_source(label, path, stats=None):
+def source_files(label, path):
     """Read a selected file or a native root. No recursive export discovery."""
     name = _NAMES[label.lower()]
     p = Path(path).expanduser().absolute()
@@ -218,28 +219,43 @@ def read_source(label, path, stats=None):
     if p.is_dir():
         if name == "OpenCode":
             if (p / "opencode.db").is_file():
-                yield from read_source(name, p / "opencode.db", stats)
+                yield from source_files(name, p / "opencode.db")
                 return
             if (p / "message").is_dir():
-                yield from _legacy(p, stats)
+                yield p
                 return
         if name == "WorkBuddy" and p.name in (".workbuddy", ".workbuddy-ai"):
-            yield from read_source(name, p / "projects", stats)
+            yield from source_files(name, p / "projects")
             return
         for entry in p.iterdir():
             if _link(entry) or _protected(entry) or entry.name.startswith((".", "agent-", "subagent-")):
                 continue
             if name == "WorkBuddy" and p.name == "projects" and entry.is_dir():
                 if entry.name not in ("subagents", "tool-results"):
-                    yield from read_source(name, entry, stats)
+                    yield from source_files(name, entry)
             elif entry.suffix.lower() in {".jsonl", ".ndjson"} and entry.is_file():
                 if entry.name.endswith(".file-rollback.ndjson"):
                     continue
-                yield from _json_file(name, entry, stats)
+                yield entry
         return
     if not p.is_file():
         raise ValueError("Expected a regular file")
-    if p.suffix.lower() in {".json", ".jsonl", ".ndjson"}:
+    yield p
+
+
+def read_source(label, path, stats=None):
+    for p in source_files(label, path):
+        for event in read_file(label, p, stats):
+            event.pop("line", None)
+            event.pop("_legacy_path", None)
+            yield event
+
+
+def read_file(label, p, stats):
+    name = _NAMES[label.lower()]
+    if name == "OpenCode" and p.is_dir():
+        yield from _legacy(p, stats)
+    elif p.suffix.lower() in {".json", ".jsonl", ".ndjson"}:
         yield from _json_file(name, p, stats)
     elif name in ("Cursor", "OpenCode") and p.suffix.lower() in {".db", ".sqlite", ".sqlite3", ".vscdb"}:
         if any(_link(p.with_name(p.name + ext)) for ext in ("-wal", "-shm", "-journal")):

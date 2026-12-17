@@ -19,3 +19,10 @@ aliases.json
 plan.json
 !examples/plan.json
 review.md
+origins.jsonl
+brief.json
+draft.json
+excerpts*.jsonl
+yearbook-*.cache
+.yearbook-prepare.json
+.prepare-lock/

@@ -120,18 +120,25 @@ def project_aliases(path):
     return aliases
 
 
-def load(inputs, year, zone, aliases=None):
+def load(inputs, year, zone, aliases=None, brief=None):
+    if brief is not None:
+        from brief import EXTRA
     counts = Counter()
     seen = set()
     events = []
     problems = []
     for i, src in enumerate(inputs, 1):
+        if brief is not None:
+            fingerprint = hashlib.sha256()
+            brief["hashes"].append(None)
         if not src.is_file() or src.is_symlink():
             problems.append(f"F{i}")
             continue
         try:
             with src.open("rb") as stream:
                 for n, line in enumerate(stream, 1):
+                    if brief is not None:
+                        fingerprint.update(line)
                     if not line.strip():
                         continue
                     try:
@@ -157,10 +164,16 @@ def load(inputs, year, zone, aliases=None):
                         simple = re.sub(r"\s+", " ", text).casefold()
                         short = digest(simple) if 2 <= len(simple) <= 50 else None
                         cues = tuple(k for k, rx in PATTERNS.items() if rx.search(text))
+                        if brief is not None:
+                            match = [k for k, rx in EXTRA.items() if rx.search(text)]
+                            if match:
+                                brief["extra"][f"F{i}:L{n}"] = match
                         events.append(Event(at, name, rid, sid, p, d, exact, short, cues,
                                             f"F{i}:L{n}"))
                     except (ValueError, OverflowError, RecursionError, OSError):
                         counts["bad"] += 1
+                if brief is not None:
+                    brief["hashes"][-1] = fingerprint.hexdigest()
         except OSError:
             problems.append(f"F{i}")
     events.sort(key=lambda r: r.at)
@@ -399,6 +412,7 @@ def main():
     ap.add_argument("--year", required=True, type=int)
     ap.add_argument("--tz", type=tz_arg, help="UTC 偏移，缺省用系统本地时区")
     ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--brief", action="store_true", help="生成只含编号和统计的候选线索 brief.json")
     ap.add_argument("--aliases", type=Path, help="可选的私有 JSON 对象，项目标签直接映射到统一名称")
     ap.add_argument("files", type=Path, nargs="+")
     argv = sys.argv[1:]
@@ -410,6 +424,10 @@ def main():
     if not 1 <= args.year <= 9999:
         ap.error("年份超出范围。")
     paths = [args.out / name for name in ("stats.json", "leads.md", "projects.json", "sessions.jsonl")]
+    brief = None
+    if args.brief:
+        paths.append(args.out / "brief.json")
+        brief = {"hashes": [], "extra": {}}
     inputs = args.files + ([args.aliases] if args.aliases else [])
     try:
         if {p.resolve() for p in paths} & {p.resolve() for p in inputs}:
@@ -418,7 +436,7 @@ def main():
             aliases = project_aliases(args.aliases) if args.aliases else None
         except (ValueError, RecursionError):
             ap.error("项目别名应直接映射非空的已知标签到统一名称。请检查 JSON、重名和链式映射。")
-        events, counts, problems = load(args.files, args.year, args.tz, aliases)
+        events, counts, problems = load(args.files, args.year, args.tz, aliases, brief)
         data = public(events, args.year)
         private = leads(events, counts, problems, data, args.tz)
         matrix, projects, devices = project_matrix(events, args.year)
@@ -427,6 +445,10 @@ def main():
         write_local(paths[1], private)
         write_local(paths[2], json.dumps(matrix, ensure_ascii=False, indent=2))
         write_local(paths[3], session_index(events, projects, devices))
+        if args.brief:
+            from brief import shortlist
+            items = shortlist(events, projects, devices, matrix, **brief)
+            write_local(paths[4], json.dumps(items, ensure_ascii=False, separators=(",", ":")))
     except (OSError, RuntimeError):
         ap.error("请检查输入文件、输出目录与读写权限。")
     if counts["bad"] or problems:

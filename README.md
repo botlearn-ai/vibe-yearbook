@@ -13,6 +13,7 @@
 ```text
 请读取 https://raw.githubusercontent.com/botlearn-ai/vibe-yearbook/main/SKILL.md
 用我今年获准读取的个人会话和我提供的其他设备记录，生成一份能逐页播放、有配乐的 Vibe Coding 年报，交付离线单文件 HTML。
+优先用工具包并行采集、批量查证，最后同时检查手机和桌面版。只改稿或配乐时，复用已核实且范围没变的统计。
 
 先找出我做成了什么，哪些以前没能力或没时间做的想法这次做到了，包括生活里的事。
 在同一个项目里对比各助手的分工，查真实转交、Skill 的制作、安装和调用。分清自动任务跑完和事情办成。
@@ -53,6 +54,12 @@
 
 **多台电脑**可以在每台设备上分别采集，给 `--device` 传入不同代号，再在同一次分析中传入多份 `events.jsonl`。手机远程控制同一台电脑只计一次。若只知道文件来源，不知道实际设备数，使用 `--device unknown`。详见[来源、去重规则和缺失处理](references/sources.md)。
 
+## 怎样减少等待
+
+多台设备可以同时采集。记录较多时，单机按助手分组并行。先统计全部获准的有效输入，再按项目、月份和反馈筛出线索，批量核对原文。只改一页或换首曲子时，复用已核对的统计和底稿。
+
+再次运行时，`prepare.py` 会检查文件变化，复用本机未变化且符合条件的记录。新增消息后重新合并并去重。缓存包含筛选后的输入，原始文件的位置只保存在本地。请使用私有工作目录，可加 `--no-cache` 禁用复用。详见[加速、重跑与隐私边界](references/speed.md)。
+
 ## 不读个人历史，先试跑一次
 
 有两套独立的虚构样例。想直接看放映效果，用第一组。想试采集和分析全流程，用第二组。
@@ -81,13 +88,13 @@ python3 scripts/render.py --stats examples/show-stats.json --story examples/show
 > 「看了录像。原来猫会按。改成长按两秒吧。」
 
 ```sh
-python3 scripts/collect.py --year 2025 --tz=+08:00 --source "demo=examples/messages.jsonl" --device unknown --out work/demo
-python3 scripts/analyze.py --year 2025 --tz=+08:00 --out work/analysis work/demo/events.jsonl
+python3 scripts/prepare.py --year 2025 --tz=+08:00 --source "demo=examples/messages.jsonl" --device unknown --work work
+python3 scripts/brief.py --analysis work/analysis --out work/excerpts.jsonl work/local/events.jsonl
 python3 scripts/audit.py --analysis work/analysis --plan examples/plan.json --story examples/story.json --out work/review.md
 python3 scripts/render.py --stats work/analysis/stats.json --story examples/story.json --out output/year-in-review-2025.html
 ```
 
-双击 `output/year-in-review-2025.html`，看猫是怎么应付长按的。预期结果为 **6 条个人消息、3 场对话、5 个活跃日、3 段故事**。再次试跑请换新的工作目录与输出文件名。
+双击 `output/year-in-review-2025.html`，看猫是怎么应付长按的。预期结果为 **6 条个人消息、3 场对话、5 个活跃日、3 段故事**。重复运行第一行可沿用同一目录，查看 `analysis_reused`。其余命令请换新的输出文件名。已有 Node 18+、Playwright 和 Chromium 时，可运行 `node scripts/verify.cjs output/year-in-review-2025.html`，同时检查手机和桌面尺寸下的翻页、依据、声音和海报。
 
 这里的 `--source` 把读取范围限定到[虚构消息](examples/messages.jsonl)。[故事稿](examples/story.json)也已预先写好。生成自己的年报时，用上面的提示词，让 Agent 根据自己的记录重新写稿。
 
