@@ -132,6 +132,10 @@ def excerpts(folder, files, picks=(), limit=48, chars=120, origins=False):
             sid, runtime, projects = by_ref[ref]
             info = {"ref": ref, "session": sid, "time": row["ts"],
                     "runtime": runtime, "excerpt": body}
+            # Private lookup only: the folder name behind a P-number, never copied to stats.
+            name = str(row.get("project", "")).strip()
+            if name and not SENSITIVE.search(name):
+                info["folder"] = name[:80]
             if ref in reasons:
                 for field in ("project", "device", "why"):
                     info[field] = reasons[ref][field]

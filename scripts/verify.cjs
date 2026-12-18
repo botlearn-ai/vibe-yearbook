@@ -166,6 +166,23 @@ async function verify(browser, html, mobile) {
   }
 }
 
+function browsers() {
+  if (process.env.YEARBOOK_BROWSER_PATH) return [process.env.YEARBOOK_BROWSER_PATH];
+  const local = process.env.LOCALAPPDATA || '';
+  const known = {
+    darwin: ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+      '/Applications/Chromium.app/Contents/MacOS/Chromium',
+      '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge'],
+    linux: ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium',
+      '/usr/bin/chromium-browser', '/snap/bin/chromium', '/usr/bin/microsoft-edge'],
+    win32: ['C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+      'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
+      local + '\\Google\\Chrome\\Application\\chrome.exe',
+      'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe'],
+  }[process.platform] || [];
+  return [undefined, ...known.filter(p => { try { return fs.statSync(p).isFile(); } catch { return false; } })];
+}
+
 async function main() {
   const file = process.argv[2];
   if (!file || !/\.html$/i.test(file)) return fail('用法 node scripts/verify.cjs OUTPUT/report.html');
@@ -176,12 +193,16 @@ async function main() {
   } catch { return fail('请提供可读的本地 HTML 文件。'); }
   if (!html.includes('function createYearbookScore(') || !html.includes('function replay('))
     return fail('此检查适用于 show 或 album 成品。其他模板请在浏览器中单独验收。');
-  try { ({chromium} = require('playwright')); }
-  catch { return fail('未找到 Playwright。请使用已安装 playwright 的 Node 环境或手动验收。'); }
+  for (const name of ['playwright', 'playwright-core']) {
+    try { ({chromium} = require(name)); break; } catch {}
+  }
+  if (!chromium) return fail('未找到 Playwright，已跳过自动验收。不必为此安装依赖，改用浏览器手动验收即可。');
   const started = Date.now();
-  try {
-    browser = await chromium.launch({executablePath:process.env.YEARBOOK_BROWSER_PATH || undefined,timeout:7000});
-  } catch { return fail('无法启动 Chromium。可用 YEARBOOK_BROWSER_PATH 指定本地 Chrome 或 Chromium 可执行文件。'); }
+  // Try the bundled Chromium first, then a browser already installed on this machine.
+  for (const executablePath of browsers()) {
+    try { browser = await chromium.launch({executablePath, timeout:7000}); break; } catch {}
+  }
+  if (!browser) return fail('无法启动 Chromium 或本机 Chrome，已跳过自动验收。可用 YEARBOOK_BROWSER_PATH 指定可执行文件，或改为手动验收。');
   let timer;
   try {
     const deadline = new Promise((_, reject) => {

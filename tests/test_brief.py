@@ -67,6 +67,7 @@ class BriefTests(unittest.TestCase):
         self.assertLessEqual(len(rows), 1)
         self.assertGreater(count, 1)
         self.assertNotIn("origin", rows[0])
+        self.assertEqual(rows[0]["folder"], "hidden")
         out = self.root/"sample.jsonl"
         args = ["--analysis", self.analysis, "--out", out, "--pick", "F1:L2", *self.files]
         self.cli("brief", *args)
