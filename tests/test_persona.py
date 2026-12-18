@@ -133,6 +133,17 @@ class CleanupAndTraitTests(unittest.TestCase):
         self.assertIn("terse", keys)
         self.assertNotIn("night", keys)
 
+    def test_agents_compare_only_with_two_real_assistants(self):
+        one = PersonaTests.run_analyze(PersonaTests(), history())
+        self.assertEqual(one["agents"], [])
+        rows = history(runtime="cc") + history(runtime="codex", project="p2")
+        for row in rows[150:]:
+            row["session"] = "x" + row["session"]
+        two = PersonaTests.run_analyze(PersonaTests(), rows)["agents"]
+        self.assertEqual({a["name"] for a in two["agents"]}, {"Claude Code", "Codex"})
+        self.assertEqual(two["sharedDays"], two["activeDays"])
+        self.assertTrue(all(a["topProjects"] for a in two["agents"]))
+
     def test_stat_page_needs_one_value(self):
         story = {"title": "t", "subtitle": "s", "scope": "s", "closing": "c", "takeaway": "t",
                  "chapters": [{"title": "t", "body": "b", "art": "stat",

@@ -314,8 +314,49 @@ def traits(events):
     return sorted(out, key=lambda x: -x["margin"])
 
 
+def agents(events, ids):
+    """Side-by-side work per assistant, only when at least two carry real weight."""
+    rows = defaultdict(list)
+    for e in events:
+        rows[e.name].append(e)
+    keep = {k: v for k, v in rows.items()
+            if k != "Other" and (len(v) >= 50 or len(v) / len(events) >= 0.05)}
+    if len(keep) < 2:
+        return []
+    out = []
+    for name, rs in sorted(keep.items(), key=lambda kv: -len(kv[1])):
+        sessions = defaultdict(list)
+        for e in rs:
+            sessions[e.session].append(e)
+        check = sum(any("执行与检查" in e.cues for e in v) for v in sessions.values())
+        go = sum(any(e.go for e in v) for v in sessions.values())
+        projects = Counter(e.project for e in rs if e.project is not None)
+        months = Counter(e.at.month for e in rs)
+        out.append({
+            "name": name, "messages": len(rs), "share": round(len(rs) / len(events), 3),
+            "sessions": len(sessions), "activeDays": len({e.day for e in rs}),
+            "first": rs[0].day.isoformat(), "last": rs[-1].day.isoformat(),
+            "medianChars": median(e.size for e in rs),
+            "turnsPerSession": round(len(rs) / len(sessions), 1),
+            "checkShare": round(check / len(sessions), 3), "goShare": round(go / len(sessions), 3),
+            "peakHour": Counter(e.at.hour for e in rs).most_common(1)[0][0],
+            "busiestMonth": months.most_common(1)[0][0],
+            "topProjects": [{"project": ids[k], "messages": n,
+                             "ref": next(e.source for e in rs if e.project == k)}
+                            for k, n in projects.most_common(3)],
+            "refs": [rs[0].source, rs[-1].source],
+        })
+    days = defaultdict(set)
+    for e in events:
+        if e.name in keep:
+            days[e.day].add(e.name)
+    both = sum(len(v) > 1 for v in days.values())
+    return {"agents": out, "sharedDays": both, "activeDays": len(days)}
+
+
 def build(events, ids, stats):
     if not events:
         return {"persona": {"skipped": "没有有效记录。"}, "records": []}
     return {"rules": "references/persona.md", "persona": persona(events, ids, stats),
-            "records": records(events, ids, stats), "traits": traits(events)}
+            "records": records(events, ids, stats), "traits": traits(events),
+            "agents": agents(events, ids)}

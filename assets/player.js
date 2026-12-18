@@ -59,7 +59,7 @@ function draw(n){
   $('art').setAttribute('aria-label',({record:summary,folio:'作品档案夹，'+summary,calendar:'有消息的日子共 '+s.activeDays+' 天',
     mix:'各助手逐月消息数，详见统计',ticket:'下方可展开证据',voice:t.quote||t.title,
     shelf:t.items?.map(i=>i.name).join('，'),compare:t.items?.map(i=>i.name+' '+i.detail).join('，'),quiz:'猜一猜',
-    persona:t.persona&&(t.persona.code+' '+t.persona.name),records:t.items?.map(i=>i.name+' '+i.value).join('，'),stat:t.items?.[0]&&(t.items[0].name+' '+t.items[0].value)})[t.art]);
+    persona:t.persona&&(t.persona.code+' '+t.persona.name),records:t.items?.map(i=>i.name+' '+i.value).join('，'),stat:t.items?.[0]&&(t.items[0].name+' '+t.items[0].value),agents:t.items?.map(i=>i.name+' '+i.value).join('，')})[t.art]);
   $('count').textContent=pad(n+1)+' / '+pad(list.length);
   [...$('rail').children].forEach((b,i)=>{b.className=i<n?'past':i===n?'now':'';b.setAttribute('aria-current',String(i===n))});
   for(const node of stage.children){node.classList.remove('enter');void node.offsetWidth;node.classList.add('enter')}
