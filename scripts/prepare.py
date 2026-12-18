@@ -103,6 +103,9 @@ def prepare(args, tmp):
         partial = run("collect.py", args, tmp / "local", options)
         coverage = json.loads((tmp / "local/coverage.json").read_text(encoding="utf-8"))
         info.update(jobs=coverage["jobs"], cache=coverage["cache"])
+        # Show what was actually scanned so the scope can be narrowed with --source.
+        info["sources"] = [dict(runtime=src["runtime"], files=src["files"], accepted=src["accepted"],
+                                errors=sorted(src["errors"])) for src in coverage["sources"]]
         partial |= any(k != "missing" or args.source is not None
                        for src in coverage["sources"] for k in src["errors"])
         inputs = [tmp / "local/events.jsonl"]
@@ -139,7 +142,8 @@ def prepare(args, tmp):
                              total=round(end-start, 3)))
     print(json.dumps(info))
     if partial:
-        print("部分记录未能读取，请核对 coverage.json 和 leads.md。本次分析不会复用。", file=sys.stderr)
+        print("部分记录未能读取（警告，不是失败，结果已生成）。不要重跑，按 coverage.json 和 leads.md "
+              "把缺口写进 scope。本次分析不会复用。", file=sys.stderr)
 
 
 def main():

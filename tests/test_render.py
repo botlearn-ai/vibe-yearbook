@@ -130,6 +130,30 @@ class RenderTests(unittest.TestCase):
             self.assertNotEqual(subprocess.run(cmd, cwd=tmp, capture_output=True).returncode, 0)
             self.assertEqual(result.read_text(encoding="utf-8"), "preserve")
 
+    def test_check_force_and_art_fit(self):
+        long = dict(self.chapter, art="compare", quote="短",
+                    items=[dict(name="一二三四五六七八九", detail="短"), dict(name="短", detail="长"*33)])
+        book = render.validate_story(dict(self.story, chapters=[long]), 2026)
+        notes = render.fit_warnings(book)
+        self.assertEqual(len(notes), 2)
+        self.assertIn("items[0].name 有 9 字", notes[0])
+        voice = render.validate_story(dict(self.story, chapters=[dict(self.chapter, quote="话"*41)]), 2026)
+        self.assertEqual(len(render.fit_warnings(voice)), 1)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "stats").write_text(json.dumps(self.stats), encoding="utf-8")
+            (root / "story").write_text(json.dumps(dict(self.story, chapters=[long])), encoding="utf-8")
+            cmd = [sys.executable, "-B", render.__file__, "--story", "story", "--stats", "stats",
+                   "--theme", "show", "--out", "result.html"]
+            r = subprocess.run(cmd + ["--check"], cwd=tmp, capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn("插图只显示前 8 字", r.stderr)
+            self.assertFalse((root / "result.html").exists())
+            subprocess.run(cmd, cwd=tmp, check=True, capture_output=True)
+            (root / "result.html").write_text("old", encoding="utf-8")
+            subprocess.run(cmd + ["--force"], cwd=tmp, check=True, capture_output=True)
+            self.assertNotEqual((root / "result.html").read_text(encoding="utf-8"), "old")
+
     def test_reject_remote_and_executable_marker(self):
         for bad in ('<script src="data:text/javascript,x"></script>', '<a href="https://example.org">',
                     '<script>fetch("/log")</script>', '<img src="relative.png">',

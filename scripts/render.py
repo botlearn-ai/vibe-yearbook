@@ -8,6 +8,7 @@ import os
 from html.parser import HTMLParser
 from pathlib import Path
 import re
+import sys
 from analyze import KNOWN
 from music import mp3_payload
 
@@ -139,6 +140,31 @@ def validate_story(story, year):
     return result
 
 
+# Built-in illustrations draw these fields at fixed widths and end longer text with "…".
+ART = ("calendar", "mix", "ticket", "record", "compare", "shelf", "quiz", "persona", "records", "stat", "voice")
+FIT = {"section": 12, "name": 8, "detail": 32, "quote": 40}
+
+
+def fit_warnings(story):
+    """Name fields the built-in art will cut, so the draft is fixed before rendering."""
+    notes = []
+    for n, c in enumerate(story["chapters"], 1):
+        rows = []
+        # Without another built-in art, a chapter with a quote is drawn as "voice".
+        if c.get("quote") and c["art"] not in ART[:-1]:
+            rows.append(("quote", c["quote"], FIT["quote"]))
+        if c["art"] == "shelf":
+            rows.append(("section", c["section"], FIT["section"]))
+            rows += [(f"items[{i}].name", v["name"], FIT["name"]) for i, v in enumerate(c["items"][:4])]
+        if c["art"] == "compare":
+            for i, v in enumerate(c["items"]):
+                rows += [(f"items[{i}].name", v["name"], FIT["name"]),
+                         (f"items[{i}].detail", v["detail"], FIT["detail"])]
+        notes += [f"第 {n} 章 {key} 有 {len(v)} 字，插图只显示前 {cap} 字"
+                  for key, v, cap in rows if len(v) > cap]
+    return notes
+
+
 class OfflineTemplate(HTMLParser):
     """Reject common mistakes in reviewed templates. This is not a JS sandbox."""
 
@@ -232,15 +258,19 @@ def assemble(path, stats, story, music=None):
 
 def main():
     ap = argparse.ArgumentParser(description="用核实过的成稿和汇总数据生成一份离线网页")
-    for name in ("stats", "story", "out"):
+    for name in ("stats", "story"):
         ap.add_argument("--"+name, type=Path, required=True)
+    ap.add_argument("--out", type=Path, help="输出 .html；只用 --check 时可省略")
     ap.add_argument("--theme", choices=THEMES, help="内置主题，默认使用 story.theme 或 show")
     ap.add_argument("--template", type=Path, help="已人工审查的本机单文件 HTML，优先于 --theme")
     ap.add_argument("--music", type=Path, help="可选，嵌入有使用权的本地 MP3，保留按日生成的配乐以供切换")
     ap.add_argument("--review", type=Path, help="同时复核成稿内的私有 cases，写入新 .md 文件")
+    ap.add_argument("--check", action="store_true", help="只校验成稿并提示插图会截断的字段，不写文件")
+    ap.add_argument("--force", action="store_true", help="覆盖本次任务自己生成的同名成品和复核文件")
     a = ap.parse_args()
     try:
-        require(a.out.suffix.lower() == ".html", "输出文件需要 .html 扩展名")
+        require(a.check or a.out is not None, "请用 --out 指定输出文件")
+        require(a.out is None or a.out.suffix.lower() == ".html", "输出文件需要 .html 扩展名")
         stats = validate_stats(json.loads(a.stats.read_text(encoding="utf-8-sig")))
         draft = json.loads(a.story.read_text(encoding="utf-8-sig"))
         story = validate_story(draft, stats["year"])
@@ -255,18 +285,29 @@ def main():
             review = audit(matrix, story, draft)
         path = select_template(story, a.theme, a.template)
         html = assemble(path, stats, story, a.music)
+        notes = fit_warnings(story) if path == ASSETS / "album.html" else []
+        for note in notes:
+            print("提示：" + note, file=sys.stderr)
+        if a.check:
+            if a.review:
+                print(review.split("## 编辑复核")[-1].strip())
+            print(f'校验通过，{len(story["chapters"])} 章，{len(notes)} 处插图会截断。未写入文件。')
+            return
+        mode = "w" if a.force else "x"
+        for target in (a.out, a.review):
+            require(target is None or not target.is_symlink(), "输出路径不能是符号链接")
         if a.review:
-            require(not a.out.exists() and not a.out.is_symlink(), "请更换输出文件名")
+            require(a.force or not a.out.exists(), "请更换输出文件名，或加 --force 覆盖本次生成的文件")
             a.review.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-            with open(a.review, "x", encoding="utf-8", opener=lambda p, f: os.open(p, f, 0o600)) as f:
+            with open(a.review, mode, encoding="utf-8", opener=lambda p, f: os.open(p, f, 0o600)) as f:
                 f.write(review+"\n")
             print(review.split("## 编辑复核")[-1].strip())
         a.out.parent.mkdir(parents=True, exist_ok=True)
-        with a.out.open("x", encoding="utf-8", newline="\n") as f:
+        with a.out.open(mode, encoding="utf-8", newline="\n") as f:
             f.write(html)
         print(f'{len(story["chapters"])} 章，{stats["activeDays"]} 个活跃日。{a.out}')
     except FileExistsError:
-        ap.error("文件已存在，请换个文件名，保留原有作品")
+        ap.error("文件已存在。换个文件名，或确认是本次生成的文件后加 --force 覆盖")
     except (ValueError, TypeError, KeyError, OSError, AttributeError, OverflowError) as exc:
         ap.error(str(exc))
 
