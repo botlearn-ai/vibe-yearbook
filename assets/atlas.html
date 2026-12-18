@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,noarchive">
+<title>Vibe Coding 年度总结</title>
+<style>
+__ATLAS_style.css__
+__ATLAS_cover.css__
+</style>
+</head>
+<body class="on-cover"><svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<path id="star" d="M12 0Q13 13 24 15Q13 16 12 30Q11 17 0 15Q11 13 12 0" fill="currentColor"/>
+<path id="arrow" d="M4 12h16m-7-7 7 7-7 7"/></defs></svg>
+<div id="intro"><section class="press" aria-label="打字机封面" data-phase="0">
+  <div class="extension"></div>
+  <div class="desk">
+    <div class="underlay"></div>
+    <div class="rig">
+    <img class="plate" alt="Atlas 的双手搭在打字机上" src="__ART_1__">
+    <img class="plate" alt="按下回车键，报告打印到一半" src="__ART_2__">
+    <img class="plate" alt="小票停在第一句请求中间，Atlas 把手移到两旁" src="__ART_3__">
+      <div class="slot"><div class="imprint"><div class="stock">
+        <div class="ticket-header"><b>BOTLEARN</b><span class="activity"></span><span class="period"></span></div>
+        <div class="illustration">
+          <svg viewBox="0 0 112 36" shape-rendering="crispEdges" aria-hidden="true">
+            <g fill="#273158" id="pixel-star"><path d="M2 0h1v2h2v1H3v2H2V3H0V2h2z"/></g>
+            <use href="#pixel-star" x="28" y="24"/><use href="#pixel-star" x="99" y="25"/>
+            <use href="#pixel-star" x="79" y="6"/>
+            <path fill="#ff8529" d="M29 5h2V3h1v2h2v1h-2v2h-1V6h-2zM77 26h2v-2h1v2h2v1h-2v2h-1v-2h-2z"/>
+            <path fill="#26315a" d="M9 13h2v2H9v2H7v2h2v2h2v2H9v-2H7v-2H5v-2h2v-2h2zM20 13h-2v2h2v2h2v2h-2v2h-2v2h2v-2h2v-2h2v-2h-2v-2h-2zM15 12h2v4h-1v4h-1v4h-2v-4h1v-4h1z"/>
+            <path fill="#e2543b" d="M91 12h5v2h2v-2h5v2h2v5h-2v2h-2v2h-2v2h-4v-2h-2v-2h-2v-2h-2v-5h2z"/>
+            <path fill="#fff7ec" d="M92 14h3v1h-2v2h-1z"/>
+            <svg x="38" y="1" width="36" height="32" class="atlas" viewBox="0 0 36 32"></svg>
+          </svg>
+        </div>
+        <div class="tally">你给 AI 发了 <strong></strong> 条消息</div>
+        <div class="first-message">
+          <div class="message-label"><time></time><span>今年第一句</span></div>
+          <div class="snippet"><i>&gt;</i><span></span><b></b></div>
+          <div class="continuation"></div>
+        </div>
+      </div>
+    </div></div></div>
+    <button type="button" class="hit" aria-label="跳过打印动画"></button>
+  </div>
+  <div class="opening" inert>
+    <div class="eyear"><em>我的</em><b id="pressYear"></b><span>VIBE<br>CODING</span><svg viewBox="0 0 24 30" aria-hidden="true"><use href="#star"/></svg></div>
+    <h1>年度总结</h1>
+    <p><b class="recipient"></b>这是你和 AI 的这一年。</p>
+    <div class="read">
+      <button type="button" id="openBook" class="begin">翻开我的年报 <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#arrow"/></svg></button>
+    </div>
+  </div>
+  <div class="status" aria-live="polite"></div>
+</section>
+<span id="sample">虚构示例</span></div><div id="app">
+<header>
+<div class="brand"><strong>bot learn</strong> <span id="year"></span> AI 年度报告<span id="demo">虚构示例</span></div>
+<button id="mute" type="button" aria-label="取消静音" title="取消静音">
+<svg viewBox="0 0 24 24" aria-hidden="true">
+  <path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor" stroke-width="1.5"/>
+  <path class="quiet" d="m16.5 9.5 5 5m0-5-5 5"/>
+  <path class="audible" d="M15.5 9a4.5 4.5 0 0 1 0 6M18.4 6a8.3 8.3 0 0 1 0 12"/>
+</svg></button></header>
+<main><div id="scene" aria-hidden="true"></div><article>
+<div id="copy"><div id="rail" role="progressbar" aria-label="阅读进度" aria-valuemin="0"></div>
+<div class="label"><b id="tag"></b><span id="part"></span></div><div id="metric"></div><h1 id="title" tabindex="-1"></h1><p id="body"></p><blockquote id="pull" hidden></blockquote><div id="axes"></div></div>
+<div class="buttons">
+<button id="prev" type="button" aria-label="上一页" title="上一页"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#arrow"/></svg></button>
+<button class="btn" id="read"></button>
+<button class="more" id="go"></button>
+</div></article><div id="prop"></div></main>
+</div>
+<div id="notice" role="status"></div><dialog id="dialog" aria-labelledby="sheetTitle"><div class="row bar"><h2 id="sheetTitle"></h2><button class="round" id="close" aria-label="关闭">×</button></div><div id="sheet"></div></dialog>
+<script id="data" type="application/json">__YEARBOOK_DATA__</script>
+<script>
+'use strict';
+const [s,book]=JSON.parse(document.getElementById('data').textContent),$=id=>document.getElementById(id),fmt=n=>n.toLocaleString('zh-CN'),pad=n=>String(n).padStart(2,'0');
+const arts=['calendar','voice','mix','ticket','record','compare','shelf','quiz','persona','records','stat','agents'];
+const list=[{section:'封面',title:book.title,body:book.subtitle,art:'ticket'},
+ ...book.chapters.map((c,i)=>({...c,section:c.section||'故事 '+(i+1),art:arts.includes(c.art)?c.art:'ticket'}))];
+if (!list[list.length-1].persona) list.push({section:'尾声',title:book.closing,body:book.takeaway,art:'ticket'});
+const ink='#102962',red='#ff7553',nums=Object.entries(s.runtimes).sort((a,b)=>b[1]-a[1]),peak=Math.max(...s.days),norm=n=>Math.log(1+n)/Math.log(1+peak);
+const firstWork='__ATLAS_PICTURE__';
+function breakLines(txt,len,max){let a=Array.from(txt.replace(/\s+/g,' ')),l=[];while(a.length&&l.length<max)l.push(a.splice(0,len).join(''));if(a.length)l[l.length-1]=l[l.length-1].slice(0,-1)+'…';return l}
+
+
+
+__ATLAS_pages.js__
+__YEARBOOK_SCORE__
+__YEARBOOK_PLAYER__
+__ATLAS_cover.js__
+</script>
+</body></html>
