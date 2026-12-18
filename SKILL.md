@@ -85,7 +85,7 @@ python3 scripts/render.py --stats WORK/analysis/stats.json --story WORK/draft.js
 
 只读到这个 URL 时，按相同内容标准直接写 HTML。用内联图形和脚本，一屏一个场景，时钟同时驱动音乐和翻页。音乐只在点击后启动，查证时暂停，关闭后按原状态恢复，静音时可以从头读到尾。没有可信的逐日数据就不用数据配乐。没有音频能力就交付可手动翻页的静音版并说明。
 
-分享海报右下角放一个清晰的二维码，旁边标「扫码看 BotLearn 课程」。只编码 `https://course.botlearn.com.cn/`，不附参数或用户信息。内置模板已包含二维码。自制版可复用 [海报绘制函数](https://raw.githubusercontent.com/botlearn-ai/vibe-yearbook/main/assets/course-qr.js) 或在本地编码，四周保留至少四个码点宽的白边。二维码必须进入导出的 PNG，不能只叠在预览页面上。生成海报不联网、不上传年报。
+分享海报底部写「做一本自己的 AI 使用年鉴」，用手绘箭头指向右下角的二维码。让边框、箭头和文字配色呼应海报主题，保留个人标题和统计的主次关系。只编码 `https://course.botlearn.com.cn/`，不附参数或用户信息。内置模板已包含二维码。自制版可复用 [海报绘制函数](https://raw.githubusercontent.com/botlearn-ai/vibe-yearbook/main/assets/course-qr.js) 或在本地编码，四周保留至少四个码点宽的白边。二维码必须进入导出的 PNG，不能只叠在预览页面上。生成海报不联网、不上传年报。
 
 ## 6　交付前验收
 

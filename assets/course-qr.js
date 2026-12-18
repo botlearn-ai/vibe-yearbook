@@ -1,6 +1,6 @@
 // Fixed QR for https://course.botlearn.com.cn/ (byte mode, version 3-Q).
 // Draw whole pixels, with four white modules of quiet space on every side.
-function drawCourseQR(ctx, ink, accent) {
+function drawCourseQR(ctx, ink, accent, fieldnotes = false) {
   const rows = [
     '11111110111000100011001111111',
     '10000010001011011000101000001',
@@ -32,26 +32,68 @@ function drawCourseQR(ctx, ink, accent) {
     '10000010100100001000101011010',
     '11111110011110000111011010100'
   ];
-  const unit = 9, margin = 4, size = (rows.length + 2 * margin) * unit;
-  const x = ctx.canvas.width - 88 - size, y = ctx.canvas.height - 63 - size;
+  const unit = 8, margin = 4, size = (rows.length + 2 * margin) * unit;
+  const x = ctx.canvas.width - 107 - size, y = ctx.canvas.height - 81 - size;
+  const box = (x, y, w, h, r, fill, stroke, width) => {
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(x, y, w, h, r);
+    else ctx.rect(x, y, w, h);
+    if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+    if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = width; ctx.stroke(); }
+  };
   ctx.save();
-  ctx.fillStyle = '#fff';
-  ctx.fillRect(x, y, size, size);
-  ctx.fillStyle = '#000';
+  ctx.translate(x,y);
+  // A record sleeve sticker or a double rule like the botanical print.
+  if (!fieldnotes) box(-3,-2,size+24,size+24,32,ink);
+  box(-12,-12,size+24,size+24,fieldnotes?12:32,'#fff',ink,fieldnotes?3:6);
+  if (fieldnotes) box(-3,-3,size+6,size+6,6,null,ink,1.5);
+  // Keep every module centre solid. Draw the three locator rings separately.
+  const start = margin*unit, end = size-start-7*unit;
+  const far = rows.length - 7;
   rows.forEach((row, i) => {
     for (let j = 0; j < row.length; j++) {
-      if (row[j] === '1') ctx.fillRect(x+(j+margin)*unit, y+(i+margin)*unit, unit, unit);
+      if (row[j] !== '1' || (i<7 && (j<7 || j>=far)) || (i>=far && j<7)) continue;
+      box(start+j*unit, start+i*unit, unit, unit, 1.6, ink);
     }
   });
+  for (const [a,b] of [[start,start],[start,end],[end,start]]) {
+    box(a,b,7*unit,7*unit,14,ink);
+    box(a+unit,b+unit,5*unit,5*unit,7,'#fff');
+    box(a+2*unit,b+2*unit,3*unit,3*unit,5,ink);
+  }
+  ctx.restore();
+
+  // Keep the invitation on the paper, outside the QR quiet zone.
+  ctx.save();
+  ctx.translate(96,y+164);
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.font = 'bold 42px Arial, sans-serif';
-  ctx.fillStyle = ink;
-  ctx.fillText('扫码看 BotLearn 课程', 96, y+260, 510);
-  ctx.fillStyle = accent;
-  ctx.fillRect(567, y+257, 156, 6);
+  ctx.lineCap = ctx.lineJoin = 'round';
+  const face = fieldnotes ? '"Songti SC","Noto Serif SC",serif' : 'Arial,sans-serif';
+  ctx.font = 'bold 44px '+face;
+  ctx.fillStyle=ink;
+  ctx.fillText('做一本自己的',0,0);
+  ctx.font='900 66px '+face;
+  const title = 'AI 使用年鉴';
+  const width = Math.min(362,ctx.measureText(title).width);
+  ctx.fillStyle=fieldnotes?'#c5d2ad':'#ffda42';
   ctx.beginPath();
-  ctx.arc(723, y+260, 11, 0, Math.PI*2);
+  ctx.moveTo(-7,91);
+  ctx.quadraticCurveTo(width*.4,79,width+8,84);
+  ctx.lineTo(width+3,110);
+  ctx.quadraticCurveTo(width*.6,100,-12,117);
   ctx.fill();
+  ctx.fillStyle = ink;
+  ctx.fillText(title,0,70,width);
+  ctx.strokeStyle=accent;
+  ctx.lineWidth=fieldnotes?5:9;
+  ctx.beginPath();
+  ctx.moveTo(width+36,72);
+  ctx.bezierCurveTo(516,98,569,-33,501,-16);
+  ctx.bezierCurveTo(438,2,557,103,641,-9);
+  ctx.moveTo(594,0);
+  ctx.lineTo(642,-13);
+  ctx.lineTo(640,33);
+  ctx.stroke();
   ctx.restore();
 }

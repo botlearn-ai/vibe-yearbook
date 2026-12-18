@@ -240,10 +240,10 @@ function poster(){
    lines.forEach((v,i)=>msg(v,1090+(i-(lines.length-1)/2)*size*1.19,size));
    ctx.fillStyle=ink;ctx.fillRect(88,1256,1024,4);
    ctx.textAlign='left';ctx.font='bold 44px Arial, sans-serif';
-   ctx.fillText(summary,96,1370,640);
-   ctx.font='35px monospace';ctx.fillText(s.first+'  —  '+s.last,96,1443,640);
+   ctx.fillText(summary,96,1334,640);
+   ctx.font='35px monospace';ctx.fillText(s.first+'  —  '+s.last,96,1390,640);
    drawCourseQR(ctx,ink,red);
- const poster=add('img','');poster.alt='我的年度海报，右下角可扫码看 BotLearn 课程';poster.src=c.toDataURL('image/png');const dl=add('a','保存 PNG 海报','btn');dl.href=poster.src;dl.download='vibe-'+s.year+'.png';add('p','也可长按保存。','sub')};
+ const poster=add('img','');poster.alt='我的年度海报，做一本自己的 AI 使用年鉴，右下角为 BotLearn 网站二维码';poster.src=c.toDataURL('image/png');const dl=add('a','保存 PNG 海报','btn');dl.href=poster.src;dl.download='vibe-'+s.year+'.png';add('p','也可长按保存。','sub')};
  img.onerror=()=>{status.textContent='此浏览器不支持海报导出，请用系统截图。'};
  img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(artwork)
 }
