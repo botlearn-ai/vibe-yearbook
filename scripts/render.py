@@ -95,12 +95,27 @@ def validate_story(story, year):
         if "mood" in c:
             require(c["mood"] in ("drive", "quiet", "lift"), "mood 请用 drive、quiet 或 lift")
             p["mood"] = c["mood"]
-        if "items" in c or p["art"] in ("shelf", "compare"):
+        if "items" in c or p["art"] in ("shelf", "compare", "persona", "records", "stat"):
             items = c.get("items")
             require(isinstance(items, list) and 1 <= len(items) <= 60, "items 应有 1 至 60 项")
             require(p["art"] != "compare" or len(items) == 2, "对照图需要两项")
-            p["items"] = [{"name": field(item, "name", 32), "detail": field(item, "detail", 140)}
-                          for item in items]
+            require(p["art"] != "persona" or len(items) == 4, "人格卡需要四条轴的依据")
+            require(p["art"] != "records" or 2 <= len(items) <= 8, "数据卡需要 2 至 8 项")
+            require(p["art"] != "stat" or len(items) == 1, "单个数字页只放一项")
+            p["items"] = []
+            for item in items:
+                one = {"name": field(item, "name", 32), "detail": field(item, "detail", 140)}
+                value = field(item, "value", 16, True)
+                require(p["art"] not in ("records", "stat") or value, "数据卡每项都要有 value")
+                if value:
+                    one["value"] = value
+                p["items"].append(one)
+        if "persona" in c or p["art"] == "persona":
+            card = c.get("persona")
+            require(isinstance(card, dict) and p["art"] == "persona", "persona 需配合 art=persona")
+            code = field(card, "code", 4)
+            require(re.fullmatch(r"[BJ-][TC-][FO-][DE-]", code), "人格代码应为四位，如 BCFD，未判定的轴写 -")
+            p["persona"] = {"code": code, "name": field(card, "name", 16), "line": field(card, "line", 60)}
         if "quiz" in c or p["art"] == "quiz":
             quiz = c.get("quiz")
             require(isinstance(quiz, dict) and p["art"] == "quiz", "quiz 需配合 art=quiz")

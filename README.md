@@ -112,3 +112,13 @@ python3 scripts/render.py --stats work/analysis/stats.json --story examples/stor
 ## 隐私与分享
 
 采集、分析和渲染脚本都在本地运行，模型如何处理上下文取决于所用 Agent。工作目录里的原始消息、`projects.json`、`sessions.jsonl`、别名、选材底稿和复核提示都留在本机。公开前检查正文、展开的依据和海报，确认没有敏感细节。只分享审核过的成品。
+
+### 人格卡和年度之最
+
+分析时会另写一份私有 `persona.json`：四条轴的 Vibe Coding 人格（16 种类型，全部是正面说法）和一组年度之最候选。写法和判定线见 [人格与数据卡](references/persona.md)。看效果：
+
+```sh
+python3 scripts/render.py --stats examples/persona-stats.json --story examples/persona-story.json --out output/persona.html
+```
+
+这份示例的数据来自 `examples/persona/` 下两份虚构导出，可以用 `prepare.py` 加两个 `--source` 从头跑一遍。

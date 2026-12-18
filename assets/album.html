@@ -45,7 +45,7 @@ main{padding:20px 0 28px}main>*{min-width:0}#art>svg{max-height:60dvh}
 <script>
 'use strict';
 const [s,book]=JSON.parse(document.getElementById('data').textContent),$=id=>document.getElementById(id),fmt=n=>n.toLocaleString('zh-CN'),pad=n=>String(n).padStart(2,'0');
-const arts=['calendar','voice','mix','ticket','record','compare','shelf','quiz'];
+const arts=['calendar','voice','mix','ticket','record','compare','shelf','quiz','persona','records','stat'];
 const cover=book.theme==='album'?'record':(book.cover||'record');
 const list=[{part:0,section:'序曲',title:book.title,body:book.subtitle,art:cover},
  ...book.chapters.map((c,i)=>({...c,section:c.section||('故事 '+(c.part||i+1)),part:i%5+1,art:arts.includes(c.art)?c.art:(c.quote?'voice':'ticket')})),
@@ -85,6 +85,28 @@ function art(t){
    const caps=t.quiz.options;
    return move(215,160,star(0,0,138,yellow)+label(0,57,'?',172),8)+caps.map((v,i)=>move(215+(i-(caps.length-1)/2)*86,283,
      box(-31,-31,69,69,ink,14)+box(-34,-36,67,65,[pap,green,pink,blue][i],14,3)+label(0,11,'ABCD'[i],33),i%2?6:-8)).join('');
+ }
+ if(t.art==='persona'){
+   const p=t.persona,tiles=[red,yellow,green,blue];
+   const letters=Array.from(p.code).map((c,i)=>move(93+i*82,150,box(-31,-36,66,74,ink,12)+box(-34,-40,66,74,c==='-'?pap:tiles[i],12,3)+label(-1,10,c==='-'?'—':c,40),[-6,4,-3,5][i])).join('');
+   return move(26,40,box(7,8,380,282,ink,16)+box(0,0,380,282,pap,16,3)+box(14,13,352,40,ink,9)+label(28,40,'我的 '+s.year+' Vibe Coding 人格',16,pap,'start'),-2)+
+     letters+label(216,248,p.name,30)+breakLines(p.line,19,2).map((v,i)=>label(216,280+i*21,v,14,ink,'middle',600)).join('')
+ }
+ if(t.art==='stat'){
+   const v=t.items[0],big=String(v.value),fill=[yellow,pink,green,blue,lilac][pos%5];
+   const whole=/^[\d.,:\-%\s]+$/.test(big),m=whole?null:big.match(/^([\d.,:\-%]+)\s*(.*)$/),num=whole?big:m?m[1]:big,unit=m?m[2]:'';
+   const size=num.length>8?54:num.length>5?72:96;
+   return move(30,44,box(8,9,370,280,ink,18)+box(0,0,370,280,fill,18,3)+box(16,15,338,40,ink,9)+
+     label(30,42,breakLines(v.name,14,1)[0],17,pap,'start')+
+     label(185,175,num,size)+(unit?label(185,225,unit,26):'')+
+     dot(30,255,6,ink)+dot(50,255,6,pap,2)+dot(70,255,6,pap,2),-3)+
+     move(392,62,star(0,0,40,yellow)+label(0,6,pad(pos),18),9)
+ }
+ if(t.art==='records'){
+   const shown=t.items.slice(0,6),fills=[yellow,pink,green,blue,lilac,pap];
+   return move(22,40,box(7,8,392,284,ink,16)+box(0,0,392,284,pap,16,3)+box(14,13,364,38,ink,9)+label(28,39,'我的年度之最',16,pap,'start')+label(364,39,shown.length+' 项',14,pap,'end')+
+     shown.map((v,i)=>move(16+i%2*184,62+Math.floor(i/2)*72,box(0,0,176,64,fills[i],9,2.5)+
+       label(12,30,breakLines(String(v.value),12,1)[0],String(v.value).length>7?18:22,ink,'start')+label(12,52,breakLines(v.name,11,1)[0],13,ink,'start',650))).join(''),-2)
  }
  if(t.art==='shelf'){
    const shown=t.items.slice(0,4);
