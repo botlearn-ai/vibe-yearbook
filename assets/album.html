@@ -47,7 +47,7 @@ main{padding:20px 0 28px}main>*{min-width:0}#art>svg{max-height:60dvh}
 <script>
 'use strict';
 const [s,book]=JSON.parse(document.getElementById('data').textContent),$=id=>document.getElementById(id),fmt=n=>n.toLocaleString('zh-CN'),pad=n=>String(n).padStart(2,'0');
-const arts=['calendar','voice','mix','ticket','record','compare','shelf','quiz','persona','records','stat','epithet'];
+const arts=['calendar','voice','mix','ticket','record','compare','shelf','quiz','persona','records','stat','epithet','growth','promises'];
 const cover=book.theme==='album'?'record':(book.cover||'record');
 const list=[{part:0,section:'序曲',title:book.title,body:book.subtitle,art:cover},
  ...book.chapters.map((c,i)=>({...c,section:c.section||('故事 '+(c.part||i+1)),part:i%5+1,art:arts.includes(c.art)?c.art:(c.quote?'voice':'ticket')})),
@@ -101,6 +101,21 @@ function art(t){
      `<text x="190" y="198" font-size="${en}" font-family="Georgia, serif" font-style="italic" font-weight="700" text-anchor="middle" fill="${ink}">${esc(e.en)}</text>`+
      breakLines(e.why,22,3).map((v,i)=>label(190,232+i*19,v,13,ink,'middle',600)).join(''),-2)+
      move(392,62,star(0,0,40,yellow)+label(0,6,pad(pos),18),9)
+ }
+ if(t.art==='growth'){
+   const rows=t.growth.slice(0,4),h=rows.length>3?52:66,mon=d=>Number(d.slice(5,7))+' 月';
+   return move(22,40,box(7,8,392,284,ink,16)+box(0,0,392,284,pap,16,3)+box(14,13,364,38,ink,9)+label(28,39,'这一年我长出了什么',16,pap,'start')+
+     rows.map((v,i)=>move(16,62+i*h,box(0,0,62,h-8,[yellow,green,blue,pink][i],8,2.5)+label(31,(h-8)/2+5,breakLines(v.area,4,1)[0],13)+
+       label(74,(h-8)/2-6,mon(v.since)+'  '+breakLines(v.before,19,1)[0],12,'#6b6355','start',600)+
+       label(74,(h-8)/2+14,mon(v.until)+'  '+breakLines(v.after,19,1)[0],14,ink,'start',850))).join(''),-2)+
+     move(392,62,star(0,0,40,yellow)+label(0,6,pad(pos),18),9)
+ }
+ if(t.art==='promises'){
+   const rows=t.promises.slice(0,5);
+   return move(22,40,box(7,8,392,284,ink,16)+box(0,0,392,284,pap,16,3)+box(14,13,364,38,ink,9)+label(28,39,'明年先说好的几件事 · 明年对账',16,pap,'start')+
+     rows.map((v,i)=>move(18,66+i*42,box(0,4,22,22,i%2?green:yellow,5,2.5)+label(34,20,breakLines(v.text,18,1)[0],15,ink,'start',800)+
+       label(358,20,v.date.slice(5).replace('-','.'),11,'#6b6355','end',700))).join(''),-2)+
+     move(392,62,star(0,0,40,green)+label(0,6,pad(pos),18),9)
  }
  if(t.art==='stat'){
    const v=t.items[0],big=String(v.value),fill=[yellow,pink,green,blue,lilac][pos%5];

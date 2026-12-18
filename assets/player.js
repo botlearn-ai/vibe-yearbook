@@ -61,7 +61,7 @@ function draw(n){
   $('art').setAttribute('aria-label',({record:summary,folio:'作品档案夹，'+summary,calendar:'有消息的日子共 '+s.activeDays+' 天',
     mix:'各助手逐月消息数，详见统计',ticket:'下方可展开证据',voice:t.quote||t.title,
     shelf:t.items?.map(i=>i.name).join('，'),compare:t.items?.map(i=>i.name+' '+i.detail).join('，'),quiz:'猜一猜',
-    persona:t.persona&&(t.persona.code+' '+t.persona.name),epithet:book.epithet&&('年度称号 '+book.epithet.zh+' '+book.epithet.en),records:t.items?.map(i=>i.name+' '+i.value).join('，'),stat:t.items?.[0]&&(t.items[0].name+' '+t.items[0].value)})[t.art]);
+    persona:t.persona&&(t.persona.code+' '+t.persona.name),epithet:book.epithet&&('年度称号 '+book.epithet.zh+' '+book.epithet.en),growth:t.growth?.map(g=>g.area+'：'+g.before+'，后来'+g.after).join('；'),promises:t.promises?.map(g=>g.text).join('；'),records:t.items?.map(i=>i.name+' '+i.value).join('，'),stat:t.items?.[0]&&(t.items[0].name+' '+t.items[0].value)})[t.art]);
   $('count').textContent=pad(n+1)+' / '+pad(list.length);
   [...$('rail').children].forEach((b,i)=>{b.className=i<n?'past':i===n?'now':'';b.setAttribute('aria-current',String(i===n))});
   for(const node of stage.children){node.classList.remove('enter');void node.offsetWidth;node.classList.add('enter')}
@@ -164,6 +164,8 @@ function detail(){
   add('h3',t.title);
   if(t.persona){add('h3',t.persona.code+' · '+t.persona.name);add('p',t.persona.line)}
   if(t.art==='epithet'&&book.epithet){add('h3',book.epithet.zh+' · '+book.epithet.en);add('p',book.epithet.why)}
+  if(t.growth)for(const g of t.growth){add('h3',g.area);add('p',g.since+'　'+g.before);add('p',g.until+'　'+g.after)}
+  if(t.promises)for(const g of t.promises){add('h3','☐ '+g.text);add('p','说于 '+g.date,'sub')}
   if(t.items)for(const item of t.items){add('h3',item.value?item.name+' · '+item.value:item.name);add('p',item.detail)}
   if(t.quote)add('p','「'+t.quote+'」');
   if(t.quiz)add('p',t.quiz.explain);
@@ -272,6 +274,58 @@ function posterWho(ctx,face,artwork){
    y+=r.h+gap;
  }
 }
+// Share poster for a titled yearbook: a night-sky panel on top, a light strip with the title and QR below.
+// The QR helper writes in ink, so everything from y=1180 down stays light.
+const nightThemes=[['#141a33','#f4c968'],['#1f1531','#ffb86b'],['#0f2a2b','#7de2c3'],['#24142b','#ff9bbd'],['#10203c','#8fcbff']];
+function nightPoster(ctx,face){
+ const e=book.epithet,o=book.owner||{},[sky,glow]=nightThemes[Array.from(e.zh).reduce((a,ch)=>a+ch.codePointAt(0),0)%nightThemes.length];
+ const grow=book.chapters.find(c=>c.growth)?.growth[0],plan=book.chapters.find(c=>c.promises)?.promises[0];
+ const figs=book.figures||[[s.messages,'条消息'],[s.sessions,'场对话'],[s.activeDays,'天有记录']].map(([v,l])=>({value:fmt(v),label:l}));
+ ctx.fillStyle=sky;ctx.fillRect(30,30,1140,1150);
+ // Same stars on every export: a fixed seed, never Math.random.
+ let seed=2026;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+ for(let i=0;i<150;i++){
+   const x=44+rnd()*1112,y=44+rnd()*1120,big=rnd()>.92,r=big?2.4+rnd()*1.6:.8+rnd()*1.5;
+   ctx.globalAlpha=.3+rnd()*.6;ctx.fillStyle=i%9?'#ffffff':glow;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();
+   if(big){ctx.fillRect(x-r*3,y-.6,r*6,1.2);ctx.fillRect(x-.6,y-r*3,1.2,r*6)}
+ }
+ ctx.globalAlpha=1;
+ const write=(text,y,font,color,width=1040,x=600,align='center')=>{ctx.font=font;ctx.fillStyle=color;ctx.textAlign=align;ctx.fillText(text,x,y,width)};
+ write('VIBE YEARBOOK   /   '+s.year+(book.demo?'   •   虚构示例':''),104,'900 32px Arial, sans-serif','#ffffffb3');
+ const D=face?236:0,parts=[face?D+48:0,o.name?72:0,o.role?54:0,58,150,86,156,grow?90:0];
+ let y=150+Math.max(0,(1150-150-parts.reduce((a,b)=>a+b,0))/2);
+ if(face){
+   const cx=600,cy=y+D/2,r=D/2,k=Math.min(face.naturalWidth,face.naturalHeight);
+   ctx.fillStyle=glow;ctx.globalAlpha=.18;ctx.beginPath();ctx.arc(cx,cy,r+30,0,Math.PI*2);ctx.fill();ctx.globalAlpha=1;
+   ctx.save();ctx.beginPath();ctx.arc(cx,cy,r,0,Math.PI*2);ctx.clip();ctx.fillStyle=pap;ctx.fill();
+   ctx.drawImage(face,(face.naturalWidth-k)/2,(face.naturalHeight-k)/2,k,k,cx-r,cy-r,D,D);ctx.restore();
+   ctx.strokeStyle=glow;ctx.lineWidth=10;ctx.beginPath();ctx.arc(cx,cy,r+5,0,Math.PI*2);ctx.stroke();
+   y+=parts[0];
+ }
+ if(o.name){write(o.name,y+54,'900 56px Arial, sans-serif','#ffffff',900);y+=parts[1]}
+ if(o.role){write(o.role,y+32,'600 32px Arial, sans-serif','#ffffffb3',900);y+=parts[2]}
+ write('—  我的年度称号  —',y+30,'700 30px Arial, sans-serif',glow);y+=parts[3];
+ write(e.zh,y+124,'900 132px Arial, sans-serif',glow,1060);y+=parts[4];
+ write(e.en,y+48,'italic 700 52px Georgia, serif','#ffffff',1040);y+=parts[5];
+ figs.forEach((f,i)=>{
+   const x=600+(i-(figs.length-1)/2)*340;
+   write(f.value,y+78,'900 80px Arial, sans-serif','#ffffff',300,x);
+   write(f.label,y+118,'600 28px Arial, sans-serif','#ffffffa6',300,x);
+   if(i){ctx.fillStyle='#ffffff33';ctx.fillRect(x-170,y+28,2,90)}
+ });
+ y+=parts[6];
+ if(grow){
+   const m=d=>Number(d.slice(5,7))+' 月  ';
+   write(m(grow.since)+grow.before,y+30,'600 30px Arial, sans-serif','#ffffff99');
+   write(m(grow.until)+grow.after,y+72,'800 32px Arial, sans-serif','#ffffff');
+ }
+ ctx.fillStyle='#fff4dc';ctx.fillRect(30,1180,1140,470);
+ ctx.fillStyle=glow;ctx.fillRect(30,1176,1140,8);
+ const title=book.title.split('\n').length<=2?book.title.split('\n'):breakLines(book.title.replace(/\n/g,''),12,2);
+ title.forEach((v,i)=>write(v,1262+i*64,'900 54px Arial, sans-serif',ink,640,96,'left'));
+ if(plan)write('明年对账 ☐ '+plan.text,1262+title.length*64+10,'700 30px Arial, sans-serif',red,640,96,'left');
+ ctx.strokeStyle=ink;ctx.lineWidth=6;ctx.strokeRect(30,30,1140,1620);
+}
 function poster(){
  sheet('我的年度海报');const status=add('p','正在绘制海报…');const c=document.createElement('canvas');c.width=1200;c.height=1680;const ctx=c.getContext('2d');
  ctx.fillStyle='#fff0c8';ctx.fillRect(0,0,1200,1680);ctx.strokeStyle=ink;ctx.lineWidth=6;ctx.strokeRect(30,30,1140,1620);
@@ -283,15 +337,18 @@ function poster(){
    const face=badge?await portrait():null;
    if(!$('dialog').open||!$('sheet').contains(status))return;
    status.remove();
-   if(badge)posterWho(ctx,face,img);
-   else ctx.drawImage(img,128,151,944,751);
-   const lines=book.title.includes('\n')&&book.title.split('\n').length<=3?book.title.split('\n'):breakLines(book.title,14,4);
-   const size=lines.length>3?66:badge?72:80,mid=badge?1075:1090;
-   lines.forEach((v,i)=>msg(v,mid+(i-(lines.length-1)/2)*size*1.19,size));
-   ctx.fillStyle=ink;ctx.fillRect(88,1256,1024,4);
-   ctx.textAlign='left';ctx.font='bold 44px Arial, sans-serif';
-   ctx.fillText(summary,96,1334,640);
-   ctx.font='35px monospace';ctx.fillText(s.first+'  —  '+s.last,96,1390,640);
+   if(book.epithet)nightPoster(ctx,face);
+   else{
+     if(badge)posterWho(ctx,face,img);
+     else ctx.drawImage(img,128,151,944,751);
+     const lines=book.title.includes('\n')&&book.title.split('\n').length<=3?book.title.split('\n'):breakLines(book.title,14,4);
+     const size=lines.length>3?66:badge?72:80,mid=badge?1075:1090;
+     lines.forEach((v,i)=>msg(v,mid+(i-(lines.length-1)/2)*size*1.19,size));
+     ctx.fillStyle=ink;ctx.fillRect(88,1256,1024,4);
+     ctx.textAlign='left';ctx.font='bold 44px Arial, sans-serif';
+     ctx.fillText(summary,96,1334,640);
+     ctx.font='35px monospace';ctx.fillText(s.first+'  —  '+s.last,96,1390,640);
+   }
    drawCourseQR(ctx,ink,red);
  const poster=add('img','');poster.alt='我的年度海报'+(book.epithet?'，年度称号'+book.epithet.zh+'（'+book.epithet.en+'）':'')+'，做一本自己的 AI 使用年鉴，右下角为 BotLearn 网站二维码';poster.src=c.toDataURL('image/png');const dl=add('a','保存 PNG 海报','btn');dl.href=poster.src;dl.download='vibe-'+s.year+'.png';add('p','也可长按保存。','sub')};
  img.onerror=()=>{status.textContent='此浏览器不支持海报导出，请用系统截图。'};

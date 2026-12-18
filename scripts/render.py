@@ -109,6 +109,39 @@ def validate_owner(v):
     return owner
 
 
+def day(v, year, key):
+    require(isinstance(v, str), f"{key} 应为 YYYY-MM-DD")
+    date = dt.date.fromisoformat(v)
+    require(date.year == year and str(date) == v, f"{key} 与报告年份不符")
+    return v
+
+
+def validate_growth(rows, year, dates):
+    """Early-versus-late pairs, each tied to two dated pieces of evidence on the same page."""
+    require(isinstance(rows, list) and 3 <= len(rows) <= 4, "成长页需要 3 至 4 组对照")
+    out = []
+    for r in rows:
+        require(isinstance(r, dict), "成长对照应为对象")
+        one = {"area": field(r, "area", 8), "before": field(r, "before", 40), "after": field(r, "after", 40),
+               "since": day(r.get("since"), year, "since"), "until": day(r.get("until"), year, "until")}
+        require(one["since"] < one["until"], "成长对照的 since 应早于 until")
+        require(one["since"] in dates and one["until"] in dates, "成长对照的两个日期都要出现在本页 evidence 里")
+        out.append(one)
+    return out
+
+
+def validate_promises(rows, year, dates):
+    """Plans the person said in their own words, kept for next year's check, never predictions."""
+    require(isinstance(rows, list) and 1 <= len(rows) <= 5, "展望页需要 1 至 5 件本人说过的打算")
+    out = []
+    for r in rows:
+        require(isinstance(r, dict), "展望条目应为对象")
+        one = {"text": field(r, "text", 40), "date": day(r.get("date"), year, "date")}
+        require(one["date"] in dates, "每件打算的日期都要出现在本页 evidence 里")
+        out.append(one)
+    return out
+
+
 def validate_story(story, year):
     require(isinstance(story, dict), "故事应为 JSON 对象")
     result = {k: field(story, k, cap) for k, cap in (
@@ -124,6 +157,11 @@ def validate_story(story, year):
         result["epithet"] = validate_epithet(story["epithet"])
     if "owner" in story:
         result["owner"] = validate_owner(story["owner"])
+    if "figures" in story:
+        figs = story["figures"]
+        require(isinstance(figs, list) and 1 <= len(figs) <= 3, "figures 应有 1 至 3 个数字")
+        require(all(isinstance(f, dict) for f in figs), "figures 每项应为对象，含 value 和 label")
+        result["figures"] = [{"value": field(f, "value", 10), "label": field(f, "label", 10)} for f in figs]
     chapters = story["chapters"]
     require(isinstance(chapters, list) and 0 < len(chapters) <= 60, "需要 1 至 60 章故事")
     result["chapters"] = []
@@ -182,13 +220,19 @@ def validate_story(story, year):
             date = dt.date.fromisoformat(e["date"])
             require(date.year == year and str(date) == e["date"], "证据日期与报告年份不符")
             p["evidence"].append({"date": str(date), "fact": field(e, "fact", 220)})
+        dates = {e["date"] for e in p["evidence"]}
+        for key, check, art in (("growth", validate_growth, "growth"), ("promises", validate_promises, "promises")):
+            if key in c or p["art"] == art:
+                require(p["art"] == art and key in c, f"{key} 需配合 art={art}")
+                p[key] = check(c[key], year, dates)
         result["chapters"].append(p)
     return result
 
 
 # Built-in illustrations draw these fields at fixed widths and end longer text with "…".
-ART = ("calendar", "mix", "ticket", "record", "compare", "shelf", "quiz", "persona", "records", "stat", "epithet", "voice")
-FIT = {"section": 12, "name": 8, "detail": 32, "quote": 40}
+ART = ("calendar", "mix", "ticket", "record", "compare", "shelf", "quiz", "persona", "records", "stat", "epithet",
+       "growth", "promises", "voice")
+FIT = {"section": 12, "name": 8, "detail": 32, "quote": 40, "growth": 19, "promise": 18}
 
 
 def fit_warnings(story):
@@ -206,6 +250,12 @@ def fit_warnings(story):
             for i, v in enumerate(c["items"]):
                 rows += [(f"items[{i}].name", v["name"], FIT["name"]),
                          (f"items[{i}].detail", v["detail"], FIT["detail"])]
+        if c["art"] == "growth":
+            for i, v in enumerate(c["growth"]):
+                rows += [(f"growth[{i}].before", v["before"], FIT["growth"]),
+                         (f"growth[{i}].after", v["after"], FIT["growth"])]
+        if c["art"] == "promises":
+            rows += [(f"promises[{i}].text", v["text"], FIT["promise"]) for i, v in enumerate(c["promises"])]
         notes += [f"第 {n} 章 {key} 有 {len(v)} 字，插图只显示前 {cap} 字"
                   for key, v, cap in rows if len(v) > cap]
     return notes

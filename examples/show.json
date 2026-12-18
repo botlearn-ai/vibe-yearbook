@@ -16,6 +16,20 @@
     "role": "社区书摊志愿者",
     "photo": "data:image/png;base64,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"
   },
+  "figures": [
+    {
+      "value": "24",
+      "label": "条消息"
+    },
+    {
+      "value": "3",
+      "label": "件作品"
+    },
+    {
+      "value": "24",
+      "label": "天有记录"
+    }
+  ],
   "chapters": [
     {
       "section": "我的作品",
@@ -235,6 +249,59 @@
       "note": "我提了写交接单的要求。最后写好了没有，下一位志愿者能不能照着剪，还不知道。"
     },
     {
+      "section": "这一年我长出了什么",
+      "title": "一样的事，\n年底换了做法。",
+      "body": "一月，我一上来就让助手加账号和积分榜；十二月，我先做两个十秒小样再请人盲听。四月表格出错才去改，六月已经先挑错再出表。",
+      "art": "growth",
+      "mood": "lift",
+      "growth": [
+        {
+          "area": "推进方式",
+          "before": "一上来就加账号、收藏、积分榜",
+          "after": "先做两个十秒小样，请人盲听",
+          "since": "2025-01-12",
+          "until": "2025-12-21"
+        },
+        {
+          "area": "协作方式",
+          "before": "直接让助手照我的主意加功能",
+          "after": "先要两种方案和理由，我来挑",
+          "since": "2025-01-12",
+          "until": "2025-09-06"
+        },
+        {
+          "area": "数据",
+          "before": "书号 0017 读成 17 才去改",
+          "after": "先挑错再出表，还教给了雨量小组",
+          "since": "2025-04-12",
+          "until": "2025-06-14"
+        }
+      ],
+      "evidence": [
+        {
+          "date": "2025-01-12",
+          "fact": "要求加读者账号、收藏和积分榜。"
+        },
+        {
+          "date": "2025-04-12",
+          "fact": "要求把书号当文本，分清 0017 和 17。"
+        },
+        {
+          "date": "2025-06-14",
+          "fact": "明确把书摊先查错再出表的做法借给雨量小组。"
+        },
+        {
+          "date": "2025-09-06",
+          "fact": "向 WorkBuddy 要两种开场，各附一句剪辑理由，自己先选。"
+        },
+        {
+          "date": "2025-12-21",
+          "fact": "要求把先做两个小样、请人盲听、再剪全段写进明年的交接单。"
+        }
+      ],
+      "note": "只比我自己年初和年末的同类事。每组都有两头的对话记录，做法换了不代表年初做错了。"
+    },
+    {
       "section": "年度称号",
       "title": "撤掉的那一半，\n也是我的作品。",
       "body": "书摊撤了账号，雨量图不补零，旁白给吆喝声让路，桥上的配乐也停了。所以这一年，我叫自己留白调音师。",
@@ -259,6 +326,34 @@
         }
       ],
       "note": "这是从做过的事里起的名字，不是性格测试。四次撤掉都有对话记录，撤掉后效果更好的，只有书摊和盲听两次能确认。"
+    },
+    {
+      "section": "明年先说好的",
+      "title": "明年这时候，\n回来对账。",
+      "body": "这三件是我十二月在对话里亲口说的，不是预测。明年这时候翻回这一页，一件件打钩。",
+      "art": "promises",
+      "mood": "quiet",
+      "promises": [
+        {
+          "text": "下一条路线，先做两个十秒小样",
+          "date": "2025-12-21"
+        },
+        {
+          "text": "请志愿者盲听过，再剪整条路",
+          "date": "2025-12-21"
+        },
+        {
+          "text": "把这套剪法写进明年的交接单",
+          "date": "2025-12-21"
+        }
+      ],
+      "evidence": [
+        {
+          "date": "2025-12-21",
+          "fact": "反馈志愿者认出了桥，要求把先做两个小样、请人盲听、再剪全段写进明年的交接单。"
+        }
+      ],
+      "note": "只收录记录里我说过的打算。做没做到，明年才知道。"
     }
   ]
 }
