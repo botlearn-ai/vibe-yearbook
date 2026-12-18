@@ -1,0 +1,148 @@
+"""Persona axes, record cards and their rendering, on synthetic histories only."""
+import copy
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+import persona
+import render
+
+
+def history(days=30, per_session=5, text="继续", runtime="cc", project="p1"):
+    rows = []
+    for d in range(days):
+        for i in range(per_session):
+            rows.append(dict(ts=f"2025-03-{1 + d % 28:02}T{9 + d // 28:02}:{i:02}:00+08:00",
+                             runtime=runtime, session=f"s{d}", device="", project=project, text=text))
+    return rows
+
+
+class PersonaTests(unittest.TestCase):
+    def run_analyze(self, rows):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        with (root / "e.jsonl").open("w", encoding="utf-8") as f:
+            for row in rows:
+                f.write(json.dumps(row, ensure_ascii=False) + "\n")
+        subprocess.run([sys.executable, "-B", str(ROOT / "scripts/analyze.py"), "--year", "2025",
+                        "--tz=+08:00", "--out", str(root / "out"), str(root / "e.jsonl")],
+                       check=True, capture_output=True)
+        return json.loads((root / "out/persona.json").read_text(encoding="utf-8"))
+
+    def test_size_counts_chinese_characters_and_english_words(self):
+        self.assertEqual(persona.size("把书号当文本 keep leading zeros"), 9)
+        self.assertTrue(persona.GO.match("继续。"))
+        self.assertTrue(persona.GO.match("go on"))
+        self.assertFalse(persona.GO.match("继续把按钮改成绿色"))
+
+    def test_small_history_gets_no_persona(self):
+        out = self.run_analyze(history(days=5))
+        self.assertIn("skipped", out["persona"])
+        self.assertTrue(out["records"])
+
+    def test_short_go_ahead_single_assistant_one_project(self):
+        out = self.run_analyze(history())
+        p = out["persona"]
+        self.assertEqual(p["code"][:3], "JTF")
+        self.assertTrue(p["axes"][2]["why"]["only"])
+        self.assertEqual(p["code"], "JTFD")
+        self.assertEqual(p["name"], "默契搭档")
+        # Refs only, never message text.
+        self.assertNotIn("继续", json.dumps(out, ensure_ascii=False).replace("「继续」", ""))
+
+    def test_long_checked_specs_across_assistants(self):
+        spec = "先跑一遍测试再截图给我验收。" + "要求写全" * 60
+        rows = history(text=spec, runtime="cc") + history(text=spec, runtime="codex", project="p2")
+        for i, row in enumerate(rows[1::2]):
+            row["session"] = "x" + row["session"]
+        p = self.run_analyze(rows)["persona"]
+        self.assertEqual(p["code"][:3], "BCO")
+        self.assertIn(p["code"], persona.TYPES)
+
+    def test_unassigned_projects_leave_the_axis_undecided(self):
+        p = self.run_analyze(history(project=""))["persona"]
+        self.assertEqual(p["code"][3], "-")
+        self.assertNotIn("name", p)
+        self.assertIn("missing", p["axes"][3]["why"])
+
+    def test_every_type_name_is_unique_and_positive(self):
+        names = [n for n, _ in persona.TYPES.values()]
+        self.assertEqual(len(persona.TYPES), 16)
+        self.assertEqual(len(set(names)), 16)
+        banned = ("缺乏", "不够", "依赖", "拖延", "焦虑", "控制", "混乱", "崩溃", "懒")
+        for name, line in persona.TYPES.values():
+            self.assertFalse(any(w in name + line for w in banned), name)
+
+
+class PersonaRenderTests(unittest.TestCase):
+    def setUp(self):
+        examples = ROOT / "examples"
+        self.stats = render.validate_stats(json.loads((examples / "persona-stats.json").read_text(encoding="utf-8")))
+        self.draft = json.loads((examples / "persona-story.json").read_text(encoding="utf-8"))
+
+    def test_sample_renders_persona_and_records(self):
+        story = render.validate_story(copy.deepcopy(self.draft), self.stats["year"])
+        self.assertEqual(story["chapters"][-1]["persona"]["code"], "JTOD")
+        self.assertEqual(story["chapters"][0]["items"][0]["value"], "00:12")
+        self.assertNotIn("quiz", json.dumps(story, ensure_ascii=False))
+        for theme in ("show", "fieldnotes"):
+            html = render.assemble(render.select_template(dict(story), theme), self.stats, story)
+            self.assertNotIn("__YEARBOOK_", html)
+
+    def test_invalid_persona_and_records_are_refused(self):
+        bad = copy.deepcopy(self.draft)
+        bad["chapters"][-1]["persona"]["code"] = "XYZW"
+        with self.assertRaises(ValueError):
+            render.validate_story(bad, 2025)
+        bad = copy.deepcopy(self.draft)
+        del bad["chapters"][0]["items"][0]["value"]
+        with self.assertRaises(ValueError):
+            render.validate_story(bad, 2025)
+        bad = copy.deepcopy(self.draft)
+        bad["chapters"][-1]["items"].pop()
+        with self.assertRaises(ValueError):
+            render.validate_story(bad, 2025)
+
+
+class CleanupAndTraitTests(unittest.TestCase):
+    def test_app_wrappers_and_automation_are_not_typing(self):
+        import collect
+        keep = lambda t: collect.clean({"text": t}, "Codex")
+        self.assertEqual(keep("# In app browser:\n- Current URL: x\n\n## My request for Codex:\n先回退这次修改"), "先回退这次修改")
+        self.assertEqual(keep("# Files mentioned by the user:\n\n## a.png: /tmp/a.png\n\n## My request:\n换个风格\n<image name=x></image>"), "换个风格")
+        for machine in ("<heartbeat>\n<automation_id>x</automation_id>\n</heartbeat>",
+                        "<side-sessions-event>None of the sessions</side-sessions-event>",
+                        "Background (from the session that started this one):\n交接",
+                        "I hit my usage limit while you were working, but it has reset now.",
+                        "Try again", "# AGENTS.md instructions <INSTRUCTIONS> x"):
+            self.assertEqual(keep(machine), "", machine)
+        self.assertTrue(collect.automated({"source": "exec"}))
+        self.assertFalse(collect.automated({"source": "vscode"}))
+
+    def test_traits_only_show_above_the_line(self):
+        rows = history(text="谢谢，继续")
+        out = PersonaTests.run_analyze(PersonaTests(), rows)
+        keys = [t["key"] for t in out["traits"]]
+        self.assertIn("thanks", keys)
+        self.assertIn("terse", keys)
+        self.assertNotIn("night", keys)
+
+    def test_stat_page_needs_one_value(self):
+        story = {"title": "t", "subtitle": "s", "scope": "s", "closing": "c", "takeaway": "t",
+                 "chapters": [{"title": "t", "body": "b", "art": "stat",
+                               "items": [{"name": "最长连续", "value": "21 天", "detail": "d"}],
+                               "evidence": [{"date": "2025-03-01", "fact": "f"}]}]}
+        self.assertEqual(render.validate_story(copy.deepcopy(story), 2025)["chapters"][0]["items"][0]["value"], "21 天")
+        story["chapters"][0]["items"].append({"name": "x", "value": "1", "detail": "d"})
+        with self.assertRaises(ValueError):
+            render.validate_story(story, 2025)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -16,7 +16,7 @@ from collect import nested_file
 
 SCRIPTS = Path(__file__).resolve().parent
 LOCAL = ("events.jsonl", "coverage.json", "origins.jsonl")
-REPORT = ("stats.json", "leads.md", "projects.json", "sessions.jsonl", "brief.json")
+REPORT = ("stats.json", "leads.md", "projects.json", "sessions.jsonl", "persona.json", "brief.json")
 MARKER = ".yearbook-prepare.json"
 
 

@@ -58,7 +58,8 @@ function draw(n){
   $('art').innerHTML='<svg viewBox="0 0 440 350" aria-hidden="true">'+art(t)+'</svg>';
   $('art').setAttribute('aria-label',({record:summary,folio:'作品档案夹，'+summary,calendar:'有消息的日子共 '+s.activeDays+' 天',
     mix:'各助手逐月消息数，详见统计',ticket:'下方可展开证据',voice:t.quote||t.title,
-    shelf:t.items?.map(i=>i.name).join('，'),compare:t.items?.map(i=>i.name+' '+i.detail).join('，'),quiz:'猜一猜'})[t.art]);
+    shelf:t.items?.map(i=>i.name).join('，'),compare:t.items?.map(i=>i.name+' '+i.detail).join('，'),quiz:'猜一猜',
+    persona:t.persona&&(t.persona.code+' '+t.persona.name),records:t.items?.map(i=>i.name+' '+i.value).join('，'),stat:t.items?.[0]&&(t.items[0].name+' '+t.items[0].value)})[t.art]);
   $('count').textContent=pad(n+1)+' / '+pad(list.length);
   [...$('rail').children].forEach((b,i)=>{b.className=i<n?'past':i===n?'now':'';b.setAttribute('aria-current',String(i===n))});
   for(const node of stage.children){node.classList.remove('enter');void node.offsetWidth;node.classList.add('enter')}
@@ -159,7 +160,8 @@ function detail(){
   const t=list[pos];
   sheet(t.section);
   add('h3',t.title);
-  if(t.items)for(const item of t.items){add('h3',item.name);add('p',item.detail)}
+  if(t.persona){add('h3',t.persona.code+' · '+t.persona.name);add('p',t.persona.line)}
+  if(t.items)for(const item of t.items){add('h3',item.value?item.name+' · '+item.value:item.name);add('p',item.detail)}
   if(t.quote)add('p','「'+t.quote+'」');
   if(t.quiz)add('p',t.quiz.explain);
   for(const ev of t.evidence){add('time',ev.date);add('p',ev.fact)}

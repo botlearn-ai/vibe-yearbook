@@ -13,6 +13,8 @@ import re
 import sys
 import tempfile
 
+import persona
+
 
 # Never interpolate an arbitrary input label into a shareable report or private Markdown.
 KNOWN = (
@@ -65,6 +67,10 @@ class Event:
     short: bytes
     cues: tuple
     source: str
+    size: int = 0
+    go: bool = False
+    thanks: int = 0
+    flags: tuple = ()
 
     @property
     def day(self):
@@ -169,7 +175,10 @@ def load(inputs, year, zone, aliases=None, brief=None):
                             if match:
                                 brief["extra"][f"F{i}:L{n}"] = match
                         events.append(Event(at, name, rid, sid, p, d, exact, short, cues,
-                                            f"F{i}:L{n}"))
+                                            f"F{i}:L{n}", persona.size(text),
+                                            bool(persona.GO.match(simple)),
+                                            len(persona.THANKS.findall(text)),
+                                            persona.flags(text)))
                     except (ValueError, OverflowError, RecursionError, OSError):
                         counts["bad"] += 1
                 if brief is not None:
@@ -423,10 +432,11 @@ def main():
     args = ap.parse_args(argv)
     if not 1 <= args.year <= 9999:
         ap.error("年份超出范围。")
-    paths = [args.out / name for name in ("stats.json", "leads.md", "projects.json", "sessions.jsonl")]
+    paths = [args.out / name for name in ("stats.json", "leads.md", "projects.json", "sessions.jsonl",
+                                          "persona.json")]
     brief = None
     if args.brief:
-        paths.append(args.out / "brief.json")
+        paths.append(args.out / "brief.json")  # Index 5.
         brief = {"hashes": [], "extra": {}}
     inputs = args.files + ([args.aliases] if args.aliases else [])
     try:
@@ -445,10 +455,12 @@ def main():
         write_local(paths[1], private)
         write_local(paths[2], json.dumps(matrix, ensure_ascii=False, indent=2))
         write_local(paths[3], session_index(events, projects, devices))
+        write_local(paths[4], json.dumps(persona.build(events, projects, data),
+                                         ensure_ascii=False, indent=2))
         if args.brief:
             from brief import shortlist
             items = shortlist(events, projects, devices, matrix, **brief)
-            write_local(paths[4], json.dumps(items, ensure_ascii=False, separators=(",", ":")))
+            write_local(paths[5], json.dumps(items, ensure_ascii=False, separators=(",", ":")))
     except (OSError, RuntimeError):
         ap.error("请检查输入文件、输出目录与读写权限。")
     if counts["bad"] or problems:

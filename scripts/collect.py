@@ -24,7 +24,9 @@ INVALID = (OSError, ValueError, TypeError, OverflowError, RecursionError, sqlite
 MACHINE = re.compile(
     r"^(?:<(?:(?:task|agent|subagent)-notification|agent-response|system-reminder|command-name|"
     r"command-message|local-command-|environment_context|permissions instructions|user_instructions|"
-    r"turn_aborted|inter_agent_message|skill>|system>)|\[(?:request interrupted|cron:|scheduled |"
+    r"turn_aborted|inter_agent_message|skill>|system>|heartbeat>|codex_delegation>|realtime_delegation>|"
+    r"recommended_plugins>)|^## referenced chatgpt conversation|^background \(from the session that started|"
+    r"^# agents\.md instructions\b|^i hit my usage limit while you were working|^try again$|\[(?:request interrupted|cron:|scheduled |"
     r"automated |internal |system message|subagent |heartbeat\b)|(?:heartbeat_ok|no_reply)$|"
     r"read heartbeat\.md|you are running as a subagent|you are a newly spawned|"
     r"you are running in a cron|# agents\.md instructions for |"
@@ -182,7 +184,8 @@ def automated(r):
     if not any(source):
         return False
     return bool(re.search(r"cron|sub[ _-]?agent|automati(?:on|c)|scheduled|heartbeat|task.notification|"
-                          r"guardian.review|delegat|inter.session|\bsystem\b|:group:|:channel:|\bgroup\b",
+                          r"guardian.review|delegat|inter.session|\bsystem\b|:group:|:channel:|\bgroup\b|"
+                          r"\bexec\b",
                           str(source), re.I))
 
 
@@ -328,12 +331,23 @@ def defaults():
     return base
 
 
+# Desktop clients wrap the typed request in ambient context. Keep only what the person typed.
+REQUEST = re.compile(r"(?m)^## My request(?: for [^\n:]+)?:[ \t]*\n?")
+
+
 def clean(row, label):
     body = text(row.get("text")).strip()
+    marks = list(REQUEST.finditer(body))
+    if marks and (body.startswith(("# ", "<in-app-browser-context", "<")) or marks[0].start() > 0):
+        body = body[marks[-1].end():]
+        body = re.sub(r"(?s)<image\b[^>]*>.*?</image>|<image\b[^>]*/>", "", body).strip()
     if label == "OpenClaw":
         body = openclaw_filter(body)
     body = re.sub(r"(?s)<(paseo-system|chat-history-summary|system-reminder)\b[^>]*>.*?</\1>", "", body)
     body = re.sub(r"\[Image #\d+\]", "", body).strip()
+    # A whole message wrapped in one tag block is an app or agent notice, not typing.
+    if re.fullmatch(r"(?s)<([a-z][\w-]*)\b[^>]*>.*</\1>\s*", body):
+        return ""
     if MACHINE.search(body) or "<agent-response>" in body:
         return ""
     return body
