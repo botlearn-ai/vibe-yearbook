@@ -231,8 +231,19 @@ function poster(){
  const msg=(text,y,size)=>{ctx.fillStyle=ink;ctx.textAlign='center';ctx.font='900 '+size+'px Arial, sans-serif';ctx.fillText(text,600,y,1010)};
  msg('VIBE YEARBOOK   /   '+s.year+(book.demo?'   •   虚构示例':''),126,42);
  const img=new Image(),artwork='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 350" width="1100" height="875">'+art(list[0])+'</svg>';
- img.onload=()=>{if(!$('dialog').open||!$('sheet').contains(status))return;status.remove();ctx.drawImage(img,50,154,1100,875);const lines=book.title.includes('\n')&&book.title.split('\n').length<=3?book.title.split('\n'):breakLines(book.title,14,4);lines.forEach((v,i)=>msg(v,1190+(i-(lines.length-1)/2)*98,82));msg(summary,1476,49);msg(s.first+'  —  '+s.last,1572,33);
- const poster=add('img','');poster.alt='我的年度海报';poster.src=c.toDataURL('image/png');const dl=add('a','保存 PNG 海报','btn');dl.href=poster.src;dl.download='vibe-'+s.year+'.png';add('p','也可长按保存。','sub')};
+ img.onload=()=>{
+   if(!$('dialog').open||!$('sheet').contains(status))return;
+   status.remove();
+   ctx.drawImage(img,128,151,944,751);
+   const lines=book.title.includes('\n')&&book.title.split('\n').length<=3?book.title.split('\n'):breakLines(book.title,14,4);
+   const size=lines.length>3?66:80;
+   lines.forEach((v,i)=>msg(v,1090+(i-(lines.length-1)/2)*size*1.19,size));
+   ctx.fillStyle=ink;ctx.fillRect(88,1256,1024,4);
+   ctx.textAlign='left';ctx.font='bold 44px Arial, sans-serif';
+   ctx.fillText(summary,96,1370,640);
+   ctx.font='35px monospace';ctx.fillText(s.first+'  —  '+s.last,96,1443,640);
+   drawCourseQR(ctx,ink,red);
+ const poster=add('img','');poster.alt='我的年度海报，右下角可扫码看 BotLearn 课程';poster.src=c.toDataURL('image/png');const dl=add('a','保存 PNG 海报','btn');dl.href=poster.src;dl.download='vibe-'+s.year+'.png';add('p','也可长按保存。','sub')};
  img.onerror=()=>{status.textContent='此浏览器不支持海报导出，请用系统截图。'};
  img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(artwork)
 }

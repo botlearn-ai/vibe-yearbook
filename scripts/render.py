@@ -204,7 +204,12 @@ def assemble(path, stats, story, music=None):
     if music is not None:
         require("__YEARBOOK_SCORE__" in template, "--music 仅适用于支持配乐的放映模板")
         story = dict(story, music=mp3_payload(music))
-    for marker, name in (("__YEARBOOK_SCORE__", "score.js"), ("__YEARBOOK_PLAYER__", "player.js")):
+    # Older copies of the show template contain the player placeholder alone.
+    if "__YEARBOOK_PLAYER__" in template and "__YEARBOOK_COURSE_QR__" not in template:
+        template = template.replace("__YEARBOOK_PLAYER__", "__YEARBOOK_COURSE_QR__\n__YEARBOOK_PLAYER__")
+    for marker, name in (("__YEARBOOK_SCORE__", "score.js"),
+                         ("__YEARBOOK_PLAYER__", "player.js"),
+                         ("__YEARBOOK_COURSE_QR__", "course-qr.js")):
         if marker in template:
             template = template.replace(marker, (ASSETS / name).read_text(encoding="utf-8"))
     return render_html(template, stats, story)

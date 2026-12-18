@@ -134,6 +134,24 @@ async function verify(browser, html, mobile) {
       const png = fs.readFileSync(await file.path());
       assert(png.length > 100 && png.subarray(0,8).toString('hex') === '89504e470d0a1a0a');
       await file.delete();
+      step = '海报右下角的课程二维码';
+      await check(async () => {
+        const img = document.querySelector('#sheet img');
+        await img.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = img.naturalWidth;
+        canvas.height = img.naturalHeight;
+        const ctx = canvas.getContext('2d');
+        // Compare the complete QR including the four-module white margin.
+        const pixels = () => ctx.getImageData(canvas.width-421, canvas.height-396, 333, 333).data;
+        ctx.drawImage(img, 0, 0);
+        const exported = pixels();
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        drawCourseQR(ctx, ink, red);
+        const expected = pixels();
+        return expected[3] === 255 && expected.some(x => x === 0)
+          && exported.every((v,i) => v === expected[i]);
+      });
       await click('#close');
       step = '从头重播';
       await click('#next');

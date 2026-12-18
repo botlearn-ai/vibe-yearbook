@@ -50,6 +50,16 @@ class RenderTests(unittest.TestCase):
         self.assertEqual(story["chapters"][2]["quiz"]["answer"], 1)
         self.assertEqual(len(story["chapters"][3]["items"]), 2)
 
+    def test_poster_helper_is_bundled_once_per_theme(self):
+        for theme in ("show", "album", "fieldnotes"):
+            with self.subTest(theme=theme):
+                story = render.validate_story(self.story, 2026)
+                html = render.assemble(render.select_template(story, theme), self.stats, story)
+                self.assertNotIn("__YEARBOOK_", html)
+                self.assertEqual(html.count("function drawCourseQR("), 1)
+                self.assertEqual(html.count("drawCourseQR("), 2)
+                self.assertIn("扫码看 BotLearn 课程", html)
+
     def test_interactive_projection(self):
         info = dict(name="小样", detail="只有试用", private="hidden")
         quiz = dict(options=["甲", "乙"], answer=1, explain="根据试用记录")
