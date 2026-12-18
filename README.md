@@ -122,3 +122,7 @@ python3 scripts/render.py --stats examples/persona-stats.json --story examples/p
 ```
 
 这份示例的数据来自 `examples/persona/` 下两份虚构导出，可以用 `prepare.py` 加两个 `--source` 从头跑一遍。
+
+### 年度称号
+
+每份年报都可以有一个中英文都好听的称号，比如「午夜指挥家 · The Midnight Conductor」。它从这一年反复出现、带日期的动作里起，不是性格测试。写进成稿顶层 `epithet`，封面、尾页和海报会显示；想放自己的名字和头像，再加 `owner`。写法见 [年度称号](references/editorial.md#年度称号)。虚构示例 `examples/show.json` 的称号是「留白调音师 · The Silence Tuner」，看 [封面](examples/epithet-cover.png) 和 [海报](examples/epithet-poster.png)。

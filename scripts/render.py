@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Validate the public projection and write a self-contained offline yearbook."""
 import argparse
+import base64
+import binascii
 import calendar
 import datetime as dt
 import json
@@ -71,6 +73,42 @@ def field(d, key, cap, optional=False):
     return v.strip()
 
 
+PHOTO = re.compile(r"data:image/(png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})")
+MAGIC = {"png": (b"\x89PNG\r\n\x1a\n",), "jpeg": (b"\xff\xd8\xff",), "webp": (b"RIFF",)}
+PHOTO_BYTES = 512 * 1024
+
+
+def validate_epithet(v):
+    """A two-language yearly title earned from dated actions, not a personality type."""
+    require(isinstance(v, dict), "epithet 应为对象，含 zh、en、why")
+    zh, en, why = field(v, "zh", 6), field(v, "en", 40), field(v, "why", 60)
+    require(2 <= len(zh) and not re.search(r"\s", zh), "epithet.zh 应为 2 至 6 个字，不含空格")
+    words = en.split()
+    require(2 <= len(words) <= 4 and re.fullmatch(r"[A-Za-z][A-Za-z'’.&-]*(?: [A-Za-z'’.&-]+)*", " ".join(words)),
+            "epithet.en 应为 2 至 4 个英文单词")
+    return {"zh": zh, "en": " ".join(words), "why": why}
+
+
+def validate_owner(v):
+    """The person's own name, role and photo. Photos stay inline as small data URLs."""
+    require(isinstance(v, dict), "owner 应为对象，含 name，可选 role、photo")
+    owner = {"name": field(v, "name", 16), "role": field(v, "role", 24, True)}
+    photo = v.get("photo", "")
+    require(isinstance(photo, str), "owner.photo 应为 data: 图片地址")
+    if photo:
+        m = PHOTO.fullmatch(photo.strip())
+        require(m, "owner.photo 只接受 PNG、JPEG 或 WebP 的 base64 data: 地址，不接受链接或本地路径")
+        try:
+            raw = base64.b64decode(m[2], validate=True)
+        except (binascii.Error, ValueError):
+            raise ValueError("owner.photo 的 base64 无效")
+        require(len(raw) <= PHOTO_BYTES, "owner.photo 应小于 512 KiB，先裁成方形小图")
+        require(raw.startswith(MAGIC[m[1]]) and (m[1] != "webp" or raw[8:12] == b"WEBP"),
+                "owner.photo 的内容与声明的图片格式不符")
+        owner["photo"] = photo.strip()
+    return owner
+
+
 def validate_story(story, year):
     require(isinstance(story, dict), "故事应为 JSON 对象")
     result = {k: field(story, k, cap) for k, cap in (
@@ -82,6 +120,10 @@ def validate_story(story, year):
     result["cover"] = field(story, "cover", 20, True)
     require(result["cover"] in ("", "record", "folio", "calendar", "mix"), "封面类型无效")
     result["demo"] = story.get("demo") is True
+    if "epithet" in story:
+        result["epithet"] = validate_epithet(story["epithet"])
+    if "owner" in story:
+        result["owner"] = validate_owner(story["owner"])
     chapters = story["chapters"]
     require(isinstance(chapters, list) and 0 < len(chapters) <= 60, "需要 1 至 60 章故事")
     result["chapters"] = []
@@ -126,6 +168,10 @@ def validate_story(story, year):
             choices = [field({"option": opt}, "option", 32) for opt in options]
             require(len(set(choices)) == len(choices), "选项重复")
             p["quiz"] = dict(options=choices, answer=answer, explain=field(quiz, "explain", 160))
+        if p["art"] == "epithet":
+            require("epithet" in result, "art=epithet 需要顶层 epithet")
+            require(3 <= len(c.get("evidence") or []) <= 5, "称号页需要 3 至 5 条带日期的依据")
+            require(p["note"], "称号页需要 note，写明依据边界，并说明这不是性格测试")
         if "part" in c:
             require(type(c["part"]) is int and c["part"] > 0, "part 应为正整数")
             p["part"] = c["part"]
@@ -141,7 +187,7 @@ def validate_story(story, year):
 
 
 # Built-in illustrations draw these fields at fixed widths and end longer text with "…".
-ART = ("calendar", "mix", "ticket", "record", "compare", "shelf", "quiz", "persona", "records", "stat", "voice")
+ART = ("calendar", "mix", "ticket", "record", "compare", "shelf", "quiz", "persona", "records", "stat", "epithet", "voice")
 FIT = {"section": 12, "name": 8, "detail": 32, "quote": 40}
 
 

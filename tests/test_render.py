@@ -1,5 +1,6 @@
 """Offline renderer contracts. Run python3 -m unittest discover -s tests."""
 from pathlib import Path
+import base64
 import json
 import subprocess
 import sys
@@ -46,7 +47,13 @@ class RenderTests(unittest.TestCase):
         self.assertIn("function createYearbookScore(", html)
         self.assertIn("function replay(", html)
         self.assertTrue(story["demo"])
-        self.assertEqual(len(story["chapters"]), 8)
+        self.assertEqual(len(story["chapters"]), 9)
+        self.assertEqual(story["epithet"]["en"], "The Silence Tuner")
+        self.assertTrue(story["owner"]["photo"].startswith("data:image/png;base64,"))
+        self.assertEqual(story["chapters"][-1]["art"], "epithet")
+        self.assertIn("不是性格测试", story["chapters"][-1]["note"])
+        for name in ("function posterWho(", 'id="epiZh"', 'id="face"', "art==='epithet'"):
+            self.assertIn(name, html)
         self.assertEqual(story["chapters"][2]["quiz"]["answer"], 1)
         self.assertEqual(len(story["chapters"][3]["items"]), 2)
 
@@ -83,6 +90,44 @@ class RenderTests(unittest.TestCase):
             self.chapter["items"] = items
             with self.assertRaises(ValueError):
                 render.validate_story(self.story, 2026)
+
+    def test_epithet_and_owner(self):
+        png = "data:image/png;base64," + base64.b64encode(b"\x89PNG\r\n\x1a\n" + bytes(32)).decode()
+        epithet = dict(zh="午夜指挥家", en="The Midnight Conductor", why="41 个深夜，同时派活给三位助手。", extra="x")
+        owner = dict(name="林小满", role="书摊志愿者", photo=png, email="hidden")
+        days = [dict(date=f"2026-01-0{i}", fact="派活") for i in (1, 2, 3)]
+        page = dict(self.chapter, art="epithet", evidence=days, note="不是性格测试，只看做过的事。")
+        story = dict(self.story, epithet=epithet, owner=owner, chapters=[page])
+        book = render.validate_story(story, 2026)
+        self.assertEqual(book["epithet"], dict(zh="午夜指挥家", en="The Midnight Conductor", why=epithet["why"]))
+        self.assertEqual(book["owner"], dict(name="林小满", role="书摊志愿者", photo=png))
+        self.assertNotIn("owner", render.validate_story(self.story, 2026))
+        self.assertEqual(render.validate_story(dict(story, owner=dict(name="小满")), 2026)["owner"],
+                         dict(name="小满", role=""))
+        for theme in ("show", "fieldnotes"):
+            html = render.assemble(render.select_template(book, theme), self.stats, book)
+            self.assertIn(png, html)
+            self.assertIn("The Midnight Conductor", html)
+        bad_epithets = (dict(epithet, zh="一"), dict(epithet, zh="一二三四五六七"), dict(epithet, zh="午夜 指挥"),
+                        dict(epithet, en="Conductor"), dict(epithet, en="The Very Late Night Conductor"),
+                        dict(epithet, en="午夜 指挥家"), dict(epithet, why="长" * 61),
+                        dict(epithet, why="me@example.com"), "午夜指挥家")
+        for bad in bad_epithets:
+            with self.subTest(epithet=bad), self.assertRaises(ValueError):
+                render.validate_story(dict(story, epithet=bad), 2026)
+        big = "data:image/png;base64," + base64.b64encode(b"\x89PNG\r\n\x1a\n" + bytes(600 * 1024)).decode()
+        for photo in ("https://example.org/me.png", "/Users/me/me.png", big, png.replace("png", "jpeg", 1),
+                      "data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=", png + "!", png[:-3]):
+            with self.subTest(photo=photo[:40]), self.assertRaises(ValueError):
+                render.validate_story(dict(story, owner=dict(owner, photo=photo)), 2026)
+        for bad_owner in (dict(owner, name=""), dict(owner, name="名" * 17), dict(owner, role="me@example.com"), []):
+            with self.subTest(owner=bad_owner), self.assertRaises(ValueError):
+                render.validate_story(dict(story, owner=bad_owner), 2026)
+        for bad_page in (dict(page, evidence=days[:2]), dict(page, evidence=days * 2), dict(page, note="")):
+            with self.subTest(page=bad_page), self.assertRaises(ValueError):
+                render.validate_story(dict(story, chapters=[bad_page]), 2026)
+        with self.assertRaises(ValueError):
+            render.validate_story(dict(self.story, chapters=[page]), 2026)
 
     def test_only_include_music_when_requested(self):
         book = render.validate_story(self.story, 2026)
