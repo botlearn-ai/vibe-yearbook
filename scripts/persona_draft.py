@@ -195,6 +195,27 @@ def main():
         value = f"{t['value']}{'%' if t['unit'] == '%' else ' ' + t['unit']}"
         page(t["key"], "你的特别之处", f"{t['name']}", value, f"{t['what']}是 {value}，参考线是 {t['line']}{'%' if t['unit'] == '%' else ' ' + t['unit']}。",
              f"{t['what']}：{value}。", [], "", "参考线是初始值，不是和别人比出来的。")
+    team = data.get("agents") or {}
+    if team:
+        crew = team["agents"]
+        names = "、".join(x["name"] for x in crew)
+        chapters.append({
+            "section": "我和几位助手", "art": "agents", "mood": "drive",
+            "title": f"{len(crew)} 位助手，\n各有各的活儿"[:54],
+            "body": (f"{names}都在用。{team['activeDays']} 个活跃日里，有 {team['sharedDays']} 天不止一位在线。"
+                     + "".join(f"{x['name']} 接了 {pct(x['share'])}。" for x in crew))[:240],
+            "items": [{"name": x["name"][:32], "value": pct(x["share"]),
+                       "detail": (f"{x['messages']:,} 条、{x['sessions']} 场对话、{x['activeDays']} 个活跃日。"
+                                  + (f"最多的是「{label(x['topProjects'][0]['project'])}」。" if x["topProjects"] else ""))[:140]}
+                      for x in crew[:6]],
+            "evidence": [{"date": x["first"], "fact": f"第一次用 {x['name']}。"[:220]} for x in crew[:6]]})
+        for x in crew:
+            tops = "、".join(f"「{label(t['project'])}」{t['messages']} 条" for t in x["topProjects"])
+            page(x["name"], x["name"], f"{x['name']}，\n你交给它的活儿", pct(x["share"]),
+                 (f"在 {x['name']} 这里，你最常做的是{tops}。消息中位数 {x['medianChars']:g} 个字，"
+                  f"平均一场 {x['turnsPerSession']:g} 轮，{pct(x['checkShare'])} 的对话里你要过测试、截图或验收。"),
+                 f"{x['messages']:,} 条，{x['first']} 到 {x['last']}。",
+                 session_facts(x["topProjects"][0]["ref"], 3) if x["topProjects"] else [])
     if "stubborn" in cards:
         c = cards["stubborn"]
         r = row(c["refs"][0])
@@ -206,7 +227,7 @@ def main():
     if "code" in p:
         chapters.append({
             "section": f"我的 {year} Vibe Coding 人格", "art": "persona", "mood": "lift",
-            "title": f"所以，你是\n{p.get('name', '还没定型的一型')}。",
+            "title": f"我的 {year} Vibe Coding 人格\n{p.get('name', '还没定型')}",
             "body": (p.get("line", "有一条轴的数据不够，先不下结论。") + "点开看看，四个字母各是怎么来的。")[:240],
             "persona": {"code": p["code"], "name": p.get("name", "待定"), "line": p.get("line", "数据不够判定全部四条轴。")},
             "items": [{"name": (f"{x['letter']} {x['name']} · {x['score']} 分" if x["score"] is not None

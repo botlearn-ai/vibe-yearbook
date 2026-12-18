@@ -47,7 +47,7 @@ main{padding:20px 0 28px}main>*{min-width:0}#art>svg{max-height:60dvh}
 <script>
 'use strict';
 const [s,book]=JSON.parse(document.getElementById('data').textContent),$=id=>document.getElementById(id),fmt=n=>n.toLocaleString('zh-CN'),pad=n=>String(n).padStart(2,'0');
-const arts=['calendar','voice','mix','ticket','record','compare','shelf','quiz','persona','records','stat','epithet','growth','promises'];
+const arts=['calendar','voice','mix','ticket','record','compare','shelf','quiz','persona','records','stat','agents','epithet','growth','promises'];
 const cover=book.theme==='album'?'record':(book.cover||'record');
 const list=[{part:0,section:'序曲',title:book.title,body:book.subtitle,art:cover},
  ...book.chapters.map((c,i)=>({...c,section:c.section||('故事 '+(c.part||i+1)),part:i%5+1,art:arts.includes(c.art)?c.art:(c.quote?'voice':'ticket')})),
@@ -116,6 +116,14 @@ function art(t){
      rows.map((v,i)=>move(18,66+i*42,box(0,4,22,22,i%2?green:yellow,5,2.5)+label(34,20,breakLines(v.text,18,1)[0],15,ink,'start',800)+
        label(358,20,v.date.slice(5).replace('-','.'),11,'#6b6355','end',700))).join(''),-2)+
      move(392,62,star(0,0,40,green)+label(0,6,pad(pos),18),9)
+ }
+ if(t.art==='agents'){
+   const shown=t.items.slice(0,4),fills=[red,blue,green,lilac],h=Math.min(62,200/shown.length);
+   const H=Math.max(190,78+shown.length*(h+8));
+   return move(24,175-H/2,box(7,8,388,H,ink,16)+box(0,0,388,H,pap,16,3)+box(14,13,360,38,ink,9)+label(28,39,'我和几位助手',16,pap,'start')+
+     shown.map((v,i)=>{const pct=Math.max(4,Math.min(100,parseFloat(v.value)||0)),y=70+i*(h+8);
+       return label(22,y+20,breakLines(v.name,12,1)[0],16,ink,'start')+label(364,y+20,v.value,18,ink,'end')+
+         box(22,y+28,342,h-30,'#efe6d2',6,2)+box(22,y+28,342*pct/100,h-30,fills[i],6,2)}).join(''),-2)
  }
  if(t.art==='stat'){
    const v=t.items[0],big=String(v.value),fill=[yellow,pink,green,blue,lilac][pos%5];

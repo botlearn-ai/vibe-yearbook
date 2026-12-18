@@ -10,8 +10,9 @@
 2. 年度之最，**一个数字一页**（`"art": "stat"`）。顺序建议：今年第一句、放下又捡起来、陪你最久的项目、最长连续、最长的一场对话、最投入的一天、最晚的一次、灵感时段。
 3. 你说得最多的话：**直接写出答案和次数**，比如「『继续』，你说了 85 次」，再写它在哪些对话里出现、排在后面的几句是什么。不做猜题。
 4. 你的特别之处：`traits` 里最突出的一到三项，一项一页。
+4b. 用了不止一位助手时（`persona.json` 的 `agents` 非空），加助手对比：先一页 `"art": "agents"` 总览（每位一项，`value` 写占比如「69%」），再每位一页，写清你把哪类活交给它、它这里最常做的项目、你在它这里说话长短和验收多少，各配一两个真实对话做例子。只有一位助手或其他助手只有零星几条时不出。
 5. 死磕指数等其他数据卡。
-6. **最后一页才是「我的 YYYY Vibe Coding 人格」**，用「所以，你是……」收束前面的所有数字。
+6. **最后一页才是「我的 YYYY Vibe Coding 人格」**，页面大标题就是「我的 YYYY Vibe Coding 人格」加类型名，比如「我的 2026 Vibe Coding 人格 / 项目指挥官」，不加「所以，你是」这类引子。
 
 ## 每一页写清背后的对话
 
@@ -34,7 +35,7 @@
 
 ## 从哪里取数
 
-`analyze.py`（`prepare.py` 会自动调用）在分析目录写出私有 `persona.json`。`persona` 给出四位代码、每条轴的分数、判定依据和代表行号，样本不足时只有 `skipped`。`records` 是候选数据卡，只有数字、日期、项目编号和行号，不含原话。项目编号要换成真名、原话要用 `brief.py --pick` 回查后再写进成稿。示例见 `examples/persona-story.json`。想先看自己的结果，可用 `scripts/persona_draft.py --analysis WORK/analysis --out WORK/draft.json WORK/local/events.jsonl` 自动出一份待审草稿，再渲染。草稿含原话，只留在私有目录。
+`analyze.py`（`prepare.py` 会自动调用）在分析目录写出私有 `persona.json`。`agents` 是每位助手的对比：消息占比、会话数、活跃天、最常做的项目、消息中位数、平均轮数、验收比例、高峰时段，以及几天里同时用了不止一位。`persona` 给出四位代码、每条轴的分数、判定依据和代表行号，样本不足时只有 `skipped`。`records` 是候选数据卡，只有数字、日期、项目编号和行号，不含原话。项目编号要换成真名、原话要用 `brief.py --pick` 回查后再写进成稿。示例见 `examples/persona-story.json`。想先看自己的结果，可用 `scripts/persona_draft.py --analysis WORK/analysis --out WORK/draft.json WORK/local/events.jsonl` 自动出一份待审草稿，再渲染。草稿含原话，只留在私有目录。
 
 ## 写进成稿
 
