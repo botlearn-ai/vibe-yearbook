@@ -1,0 +1,177 @@
+// Keep the story order from the author. Missing photos and missing personas are normal.
+const coverButton=$('openBook'),buttons=document.querySelector('article .buttons');
+function atlasControls(t,start,end){
+  const label=muted?'取消静音':'静音';
+  $('mute').title=label;
+  $('mute').setAttribute('aria-label',label);
+  $('mute').classList.toggle('muted',muted);
+  if(start){
+    $('read').innerHTML=coverButton.innerHTML;
+    $('read').className='begin';
+    return;
+  }
+  $('read').className='btn';
+  $('prev').title=pos===1?'返回封面':'上一页';
+  $('prev').setAttribute('aria-label',$('prev').title);
+  $('read').textContent=end?'回到封面':'下一页';
+  $('read').classList.toggle('forward',!end);
+  const secondary=t.persona?'查看四个维度':t.quiz?'猜一猜':t.items?.length>1?'展开详情':'';
+  $('go').textContent=secondary;
+  $('go').hidden=!secondary;
+}
+function bindAtlasControls(){
+  const rail=$('rail');
+  rail.setAttribute('aria-valuemax',last);
+  for(let i=0;i<last;i++)rail.append(document.createElement('span'));
+  $('mute').onclick=()=>{
+    muted=!muted;
+    if(muted)stop();else play();
+  };
+  $('prev').onclick=()=>go(pos-1);
+  $('read').onclick=()=>go(pos<last?pos+1:0);
+  document.addEventListener('visibilitychange',()=>{
+    if(!document.hidden&&!muted&&!modal.open)play();
+  });
+}
+const props=__ATLAS_PROPS__,plates=__ATLAS_PLATES__;
+// Put dynamic type in the same coordinate system as the painted scene.
+function backdrop(t){
+  const scene=$('scene');
+  scene.replaceChildren();
+  if(!plates[t.backdrop])return;
+  const stage=element('div','panorama'),image=element('img','environment');
+  image.alt='';image.src=plates[t.backdrop];
+  if(t.backdrop==='sky'){
+    const clouds=image.cloneNode();
+    clouds.className='clouds';
+    stage.append(clouds);
+  }
+  stage.append(image);
+  if(t.persona){
+    const label=element('div','award'),name=element('span','role',t.persona.name);
+    if(Array.from(t.persona.name).length>9)name.classList.add('long');
+    label.append(element('b','letters',t.persona.code),name);
+    stage.append(label);
+  }else if(t.backdrop==='voice' && t.quote && t.quote.length<=24){
+    const bubble=element('div','speech',t.quote);
+    if(t.quote.length>4)bubble.classList.add('wordy');
+    if(t.quote.length>12)bubble.classList.add('long');
+    stage.append(bubble);
+  }
+  scene.append(stage);
+}
+function element(tag,cls,text){
+  const el=document.createElement(tag);el.className=cls;
+  if(text!=null)el.textContent=text;
+  return el;
+}
+function mascot(){
+  const img=element('img','mascot');img.src='__ART_d4__';img.alt='';return img;
+}
+function atlasPage(t,n){
+  const kind=n?(t.scene||"first"):"cover",prop=$('prop'),v=t.art==='stat'?t.items[0].value:'';
+  document.body.dataset.kind=kind;
+  document.body.classList.toggle('on-cover',!n);
+  $('rail').setAttribute('aria-valuenow',n);
+  [...$('rail').children].forEach((segment,i)=>segment.classList.toggle('filled',i<n));
+  $('copy').scrollTop=0;
+  $('intro').hidden=!!n;
+  $('sample').hidden=!book.demo;
+  if(!n){
+    if(coverButton.isConnected)coverButton.replaceWith($('read'));
+    else document.querySelector('.press .read').append($('read'));
+    window.dispatchEvent(new Event('atlas-return'));
+  }else if($('read').parentElement!==buttons)buttons.insertBefore($('read'),$('go'));
+  $('part').textContent=t.section;
+  const caption=t.persona?t.persona.code+' · '+t.persona.name:kind==='phrase'&&t.quote?.length<=24?t.quote:'';
+  if(caption){
+    prop.setAttribute('role','img');prop.setAttribute('aria-label',caption);
+  }else{
+    prop.removeAttribute('role');prop.removeAttribute('aria-label');
+  }
+  $('tag').textContent=pad(n);
+  $('metric').textContent=v;
+  $('metric').hidden=!v;
+  $('metric').className=v.length>8?'compact':'';
+  $('axes').replaceChildren();
+  $('pull').hidden=!t.quote||(kind==='phrase'&&t.quote.length<=24);
+  backdrop(t);
+  prop.replaceChildren();
+  if(!n)return;
+  const row=element('div','object');
+  prop.append(row);
+  if(props[kind]){
+    const image=element('img','prop-image');
+    image.alt='';image.src=props[kind];
+    row.classList.add('illustrated');
+    row.append(image);
+  }
+  if(kind==='work'){
+    const button=element('button','frame'),img=new Image();
+    img.alt='第一件作品的原图';img.src=firstWork;
+    button.append(img);button.setAttribute('aria-label','查看作品原图');
+    button.onclick=()=>{
+      sheet('作品原图');
+      const full=img.cloneNode();full.className='full';$('sheet').append(full);
+    };
+    row.append(button,mascot());
+  }else if(kind==='threads'){
+    const count=parseInt(v,10);
+    const total=Number.isFinite(count)?Math.min(72,count):18;
+    for(let i=0;i<total;i++)row.append(element('i','tiny-chat'));
+    row.style.setProperty('--cols',Math.max(3,Math.ceil(Math.sqrt(total*1.45))));
+    row.append(element('b','thread-tag',v));
+  }else if(kind==='switch'){
+    const tiles=t.art==='agents'?t.items.map(i=>[i.name,i.value]):
+      nums.filter(([,m])=>m>0).map(([name,m])=>[name,fmt(m)+' 条消息']);
+    for(const [label,amount] of tiles.slice(0,3)){
+      const tile=element('div','app-tile');
+      tile.append(element('small','','● ● ●'),element('strong','',label),element('span','',amount));
+      row.append(tile);
+    }
+    row.append(element('b','shortcut','⌘ + TAB'));
+  }else if(kind==='daily'){
+    const evidenceDate=new Date(t.evidence[0].date+'T00:00:00Z');
+    const index=(evidenceDate.getTime()-Date.UTC(s.year,0,1))/86400000;
+    const date=s.days[index]===peak?evidenceDate:new Date(Date.UTC(s.year,0,1+s.days.indexOf(peak)));
+    row.append(element('div','day-top',s.year+' 年 '+(date.getUTCMonth()+1)+' 月'),
+      element('b','day-num',date.getUTCDate()),element('span','day-name','星期'+'日一二三四五六'[date.getUTCDay()]),
+      element('small','day-stamp','✦ '+fmt(peak)+' 条消息'));
+  }else if(kind==='calendar'){
+    const month=Number(t.evidence[0].date.slice(5,7));
+    const start=(Date.UTC(s.year,month-1,1)-Date.UTC(s.year,0,1))/86400000;
+    const total=new Date(Date.UTC(s.year,month,0)).getUTCDate();
+    const grid=element('div','grid');
+    const offset=new Date(Date.UTC(s.year,month-1,1)).getUTCDay();
+    grid.style.gridTemplateRows='repeat('+Math.ceil((offset+total)/7)+',1fr)';
+    for(let i=0;i<total;i++){
+      const day=element('span','',i+1);
+      const messages=s.days[start+i];
+      day.style.setProperty('--weight',messages?(.24+.76*messages/peak):0);
+      if(i===0)day.style.gridColumn=offset+1;
+      grid.append(day);
+    }
+    row.append(element('b','month',s.year+'  /  '+pad(month)+' 月'),grid,element('small','legend','颜色越深，消息越多'));
+  }else if(kind==='clock'){
+    const dial=element('div','dial');
+    row.append(dial);
+    const time=String(v+' '+t.title).match(/(?:^|[^0-9])([01]?[0-9]|2[0-3])[:：]([0-5][0-9])/);
+    if(time){
+      for(let i=0;i<12;i++){const tick=element('i','tick');tick.style.rotate=i*30+'deg';dial.append(tick)}
+      const h=element('i','hour'),m=element('i','minute');
+      h.style.rotate=(Number(time[1])*30+Number(time[2])/2)+'deg';
+      m.style.rotate=Number(time[2])*6+'deg';
+      dial.append(h,m,element('i','pin'));
+    }else{dial.append(element('b','clock-value',v||'✦'))}
+  }else if(kind==='persona'){
+    t.items.forEach((item,i)=>{
+      const btn=element('button','axis',t.persona.code[i]+' '+item.name.split('·')[0].trim().replace(/^[A-Z—-]\s*/,''));
+      btn.onclick=()=>{sheet(item.name);add('p',item.detail);if(t.note)add('p',t.note,'sub')};
+      $('axes').append(btn);
+    });
+  }else if(kind==='first'){
+    row.append(mascot(),element('b','caption','</>'));
+  }
+  $('app').classList.toggle('dense',t.title.length>23||t.body.length>85||(t.quote||'').length>28);
+  $('app').scrollTop=0;
+}

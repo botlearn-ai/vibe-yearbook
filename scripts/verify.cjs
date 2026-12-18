@@ -31,29 +31,45 @@ function meter() {
 
 // Walk the actual controls inside the page to avoid one browser round trip per button.
 function inspectSlides() {
+  const atlas = typeof readerMode !== 'undefined' && readerMode;
   for (let i = 0; i < list.length; i++) {
-    $('rail').children[i].click();
-    if (pos !== i || !$('art').querySelector('svg') ||
+    if (atlas) go(i);
+    else $('rail').children[i].click();
+    const illustration = atlas ? (!i || $('prop').firstElementChild) : $('art').querySelector('svg');
+    if (pos !== i || !illustration ||
         $('title').textContent !== list[i].title || $('body').textContent !== list[i].body)
       return [i, '页面内容'];
     const tooWide = node => node.scrollWidth > node.clientWidth + 1;
     if (tooWide(document.documentElement) || ['title','body','pull'].some(id => tooWide($(id))))
       return [i, '正文横向溢出'];
     if (i === 0 || i === last) continue;
-    $('go').click();
     const q = list[i].quiz;
+    if (atlas && !q && !list[i].persona && !(list[i].items?.length > 1)) {
+      if (!$('go').hidden || $('go').textContent || document.querySelector('.enlarge'))
+        return [i, '正文多余操作'];
+      continue;
+    }
+    $('go').click();
     if (q) {
       const options = $('sheet').querySelectorAll('.pick');
       if (options.length !== q.options.length) return [i, '小测选项'];
       options[q.answer].click();
       if (!$('sheet').textContent.includes(q.explain)) return [i, '小测结果'];
+      if (atlas) {
+        const actions = $('sheet').querySelectorAll('button');
+        if (actions.length !== 1 || actions[0].textContent !== '继续读') return [i, '小测操作'];
+        actions[0].click();
+        if (modal.open || pos !== i + 1) return [i, '小测翻页'];
+        continue;
+      }
       $('sheet').querySelector('button').click();
     }
-    if (!modal.open || $('sheet').querySelectorAll('time').length !== list[i].evidence.length ||
+    if (!modal.open || $('sheet').querySelectorAll('time').length !== (atlas ? 0 : list[i].evidence.length) ||
         tooWide($('sheet'))) return [i, '展开记录'];
     $('close').click();
   }
-  $('rail').firstElementChild.click();
+  if (atlas) go(0);
+  else $('rail').firstElementChild.click();
   return null;
 }
 
@@ -73,14 +89,58 @@ async function verify(browser, html, mobile) {
     const check = async test => assert(await page.evaluate(test));
     const click = selector => page.locator(selector).click();
     step = '封面与控件初始化';
-    await check(() => !running && !audio && pos === 0 && list.length === $('rail').children.length);
+    await check(() => !running && !audio && pos === 0 && (typeof readerMode !== 'undefined' && readerMode ? last : list.length) === $('rail').children.length);
     step = '逐页排版、依据与小测';
     const problem = await page.evaluate(inspectSlides);
     if (problem) {
       step = '第 ' + (problem[0] + 1) + ' 页的' + problem[1];
       throw new Error();
     }
-    if (mobile) {
+    const compact = await page.evaluate(() => typeof readerMode !== 'undefined' && readerMode);
+    if (compact) {
+      step = '单一声音开关和正文翻页';
+      const press = mobile ? selector => page.tap(selector) : click;
+      await check(() => muted && !auto && !document.querySelector('footer,#play,#wave,#next,#track,#auto,#menu,#poster,#stats,#rail button')
+        && document.querySelectorAll('#mute').length === 1 && $('mute').title === '取消静音');
+      await press('#read');
+      await check(() => pos === 1 && muted && !running);
+      await press('#prev');
+      await check(() => pos === 0);
+      await press('#read');
+      step = '取消静音后保持当前页';
+      await press('#mute');
+      await page.waitForFunction(() => running && !muted && time > 0);
+      if (await page.evaluate(() => !!book.music && !hasSignal())) {
+        await page.evaluate(() => change(() => { time = duration * 0.4; }));
+      }
+      await page.waitForFunction(() => hasSignal());
+      await check(() => pos === 1 && $('mute').title === '静音');
+      await press('#mute');
+      await page.waitForFunction(() => muted && !running && !hasSignal());
+      step = '固定位置连续翻页和正文进度';
+      const count = await page.evaluate(() => last);
+      const button = await page.locator('#read').boundingBox();
+      const x = button.x + button.width / 2, y = button.y + button.height / 2;
+      for (let i = 1; i <= count; i++) {
+        const current = await page.evaluate(() => {
+          const progress = $('rail'), r = $('read').getBoundingClientRect();
+          return [pos, Number(progress.getAttribute('aria-valuenow')), progress.querySelectorAll('.filled').length,
+            progress.getBoundingClientRect().bottom <= $('title').getBoundingClientRect().top, r.left, r.top];
+        });
+        assert.deepEqual(current.slice(0,4), [i,i,i,true]);
+        assert(Math.abs(current[4]-button.x) < 1 && Math.abs(current[5]-button.y) < 1);
+        if (i === count) break;
+        if (mobile) await page.touchscreen.tap(x,y);
+        else await page.mouse.click(x,y);
+      }
+      step = '末页返回正文和封面';
+      await press('#prev');
+      await check(() => pos === last - 1);
+      await press('#read');
+      await check(() => pos === last && $('read').textContent === '回到封面');
+      await press('#read');
+      await check(() => pos === 0);
+    } else if (mobile) {
       step = '静音翻阅、手动翻页和目录';
       await page.tap('#read');
       await check(() => !running && muted && !auto && pos === 1);
@@ -126,6 +186,8 @@ async function verify(browser, html, mobile) {
       await click('#play');
       await page.waitForFunction(() => pos === 1 && running);
       await click('#play');
+    }
+    if (!mobile && !compact) {
       step = '海报保存';
       await page.keyboard.press('End');
       await check(() => pos === last);
@@ -159,7 +221,7 @@ async function verify(browser, html, mobile) {
     }
     step = '脚本错误或尝试读取外部资源';
     assert(!error);
-    return await page.locator('#rail button').count();
+    return await page.evaluate(() => list.length);
   } catch {
     // Playwright exception strings can contain original story text and local paths.
     throw new Error(viewport.width + 'px 检查未通过，请核对' + step + '。');
@@ -192,7 +254,7 @@ async function main() {
     html = fs.readFileSync(file, 'utf8');
   } catch { return fail('请提供可读的本地 HTML 文件。'); }
   if (!html.includes('function createYearbookScore(') || !html.includes('function replay('))
-    return fail('此检查适用于 show 或 album 成品。其他模板请在浏览器中单独验收。');
+    return fail('此检查适用于 show、album 或 atlas 成品。其他模板请在浏览器中单独验收。');
   for (const name of ['playwright', 'playwright-core']) {
     try { ({chromium} = require(name)); break; } catch {}
   }
