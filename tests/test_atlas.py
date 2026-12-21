@@ -25,9 +25,17 @@ class AtlasTests(unittest.TestCase):
         self.assertIn("data:image/webp;base64,", html)
         self.assertIn("const firstWork=''", html)
         self.assertIn('role="progressbar"', html)
-        self.assertIn("function makePrint", html)
-        self.assertIn("保存长图", html)
-        self.assertIn("生成长图", html)
+        self.assertIn("function drawPrint", html)
+        self.assertIn("bindPaperFeed", html)
+        self.assertIn("滚动查看完整单据", html)
+        self.assertIn("保存分享海报", html)
+        self.assertIn("复制图片", html)
+        self.assertIn("保存图片", html)
+        self.assertIn("paper-feed", html)
+        self.assertIn("年度打印单", html)
+        self.assertNotIn("生成长图", html)
+        self.assertNotIn("重新选择", html)
+        self.assertNotIn("showChoices", html)
         self.assertNotIn('class="award"', html)
         self.assertNotIn('"art":"persona"', html)
         self.assertNotIn('我的 2025 Vibe Coding 人格', html)
@@ -108,6 +116,30 @@ class AtlasTests(unittest.TestCase):
         for name in ("long" * 6, "/Users/private", "contact@example.com"):
             with self.assertRaises(ValueError):
                 render.validate_story(dict(self.raw, displayName=name), self.stats["year"])
+
+    def test_print_portrait_follows_title_only(self):
+        root = render.ASSETS / "atlas"
+        story = render.validate_story(self.raw, self.stats["year"])
+        template = render.select_template(story, "atlas")
+        # An old personality card alone should never trigger a title portrait.
+        plain = render.assemble(template, self.stats, story)
+        self.assertNotIn('"portrait":', plain)
+        title = dict(zh="接力导演", en="The Relay Director", why="搭入口的同时安排片头拍摄。")
+        html = render.assemble(template, self.stats, dict(story, epithet=title))
+        self.assertEqual(render.atlas_portrait(title), "portraits/director")
+        self.assertEqual(render.atlas_portrait(dict(title, zh="接力手")), "portraits/director")
+        self.assertEqual(render.atlas_portrait(dict(title, zh="接力手", en="Relay Runner")), "finale")
+        for _, name in render.TITLE_PORTRAITS:
+            data = (root / "portraits" / (name + ".webp")).read_bytes()
+            self.assertEqual(html.count(base64.b64encode(data).decode()), int(name == "director"))
+
+    def test_poster_line(self):
+        line = "这一年，我在街角开了一家书摊。"
+        story = render.validate_story(dict(self.raw, posterLine=line), self.stats["year"])
+        self.assertEqual(story["posterLine"], line)
+        for text in ["字"*27, "test@example.com", "/Users/private"]:
+            with self.assertRaises(ValueError):
+                render.validate_story(dict(self.raw, posterLine=text), self.stats["year"])
 
     def test_share_projection(self):
         chapter = dict(self.raw["chapters"][0], shareText="这一天我做了点什么。", shareDefault=True)

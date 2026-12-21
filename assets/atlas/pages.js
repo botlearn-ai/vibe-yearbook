@@ -12,12 +12,11 @@ function atlasControls(t,start,end){
     return;
   }
   $('read').className='btn';
-  $('prev').title=end?'重新选择':pos===1?'返回封面':'上一页';
+  $('prev').title=pos===1?'返回封面':'上一页';
   $('prev').setAttribute('aria-label',$('prev').title);
-  const choosing=t.scene==='choose';
-  $('read').textContent=end?'保存长图':choosing?'生成长图':'下一页';
+  $('read').textContent=end?'保存分享海报':'下一页';
   $('read').classList.toggle('forward',!end);
-  $('read').disabled=end?!printURL:choosing&&!picked.size;
+  $('read').disabled=false;
   const secondary=end?'再看一次':t.quiz?'猜一猜':t.items?.length>1?'展开详情':'';
   $('go').textContent=secondary;
   $('go').hidden=!secondary;
@@ -31,16 +30,26 @@ function bindAtlasControls(){
     if(muted)stop();else play();
   };
   $('prev').onclick=()=>go(pos-1);
-  $('read').onclick=()=>pos===last?savePrint():go(pos+1);
+  $('read').onclick=()=>pos===last?openPoster():go(pos+1);
+  // Buttons sit above the native scroll layer. Wheel input there still feeds the paper.
+  $('app').addEventListener('wheel',e=>{
+    if(pos!==last||modal.open||e.ctrlKey||!e.target.closest('button')||e.target.closest('.paper-scroll'))return;
+    const unit=e.deltaMode===1?16:e.deltaMode===2?innerHeight:1;
+    document.querySelector('.paper-scroll')?.scrollBy(0,e.deltaY*unit);
+  },{passive:true});
+  window.addEventListener('keydown',e=>{
+    if(pos!==last||modal.open||e.altKey||e.metaKey||e.ctrlKey)return;
+    const scroll=document.querySelector('.paper-scroll');
+    if(scroll&&(e.key==='ArrowUp'||e.key==='ArrowDown')){
+      e.preventDefault();
+      scroll.scrollBy(0,(e.key==='ArrowDown'?1:-1)*scroll.clientHeight*.15);
+    }
+  });
   document.addEventListener('visibilitychange',()=>{
     if(!document.hidden&&!muted&&!modal.open)play();
   });
 }
 const props=__ATLAS_PROPS__,plates=__ATLAS_PLATES__;
-for(const id of ['d2','d3']){
-  const src=getComputedStyle(document.body).getPropertyValue('--'+id).match(/data:image\/webp;base64,[\w+/=]+/);
-  if(src)plates[id]=src[0];
-}
 // Put dynamic type in the same coordinate system as the painted scene.
 function backdrop(t){
   const scene=$('scene');
@@ -101,22 +110,15 @@ function atlasPage(t,n){
   $('metric').className=v.length>8?'compact':'';
   // The closing summary reads as a list of facts: lift its figures and quoted words out of the paragraph.
   if(kind==='epithet')$('body').replaceChildren(...t.body.split(/(\d[\d,.:]*%?(?!\d|\s*[月日年])|「[^」]{1,12}」)/).map((part,i)=>i%2?element('strong','mark',part):part));
-  $('customize').hidden=true;
-  $('customize').replaceChildren();
   $('pull').hidden=!t.quote||(kind==='phrase'&&t.quote.length<=24);
   backdrop(t);
-  prop.onscroll=null;
-  prop.removeAttribute('tabindex');
-  if(printURL){URL.revokeObjectURL(printURL);printURL=''}
   prop.replaceChildren();
   prop.scrollTop=0;
   $('app').classList.remove('dense');
   $('app').scrollTop=0;
   if(!n)return;
-  if(kind==='choose'||kind==='print'){
-    $('customize').hidden=false;
-    prop.tabIndex=0;
-    if(kind==='choose')showChoices(prop);else showPrint(prop);
+  if(kind==='print'){
+    showResult(prop);
     return;
   }
   const row=element('div','object');
@@ -130,7 +132,7 @@ function atlasPage(t,n){
   if(kind==='agents'){
     row.classList.add('team');
     prop.prepend(mascot());
-    row.append(element('b','paper-title','发给助手的消息占比'));
+    row.append(element('b','paper-title','发给各款 AI 的消息占比'));
     for(const item of t.items){
       const line=element('div','share-line'),fill=element('i','');
       const pct=parseFloat(item.value);

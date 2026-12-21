@@ -1,338 +1,340 @@
-// The picker and exported PNG share the same order, artwork and public copy.
-const entries=list.slice(1,-2);
-const palette={
-  work:['#c6eaff','#123675'],launch:['#b3ebff','#103566'],calendar:['#bff6e1','#104c45'],
-  talk:['#ffaacc','#661c44'],daily:['#ffe0a9','#73273d'],night:['#141844','#fff3de'],
-  clock:['#e3d5ff','#421e71'],phrase:['#95e8d7','#16395b'],threads:['#bfdcff','#13376b'],
-  switch:['#c4f3fa','#123557'],revise:['#ffc9b9','#68273a'],agents:['#c8dcff','#153878'],
-  assistant:['#ffdfb9','#70263d'],growth:['#e4d5ff','#392562'],epithet:['#202054','#fff1d0'],
-  promises:['#ffd4d2','#681e44'],thanks:['#ffd2df','#6e2639'],project:['#ffe596','#552248'],
-  first:['#d3ebff','#183867']
-};
-function paperColors(t){
-  if(t.scene==='assistant'&&t.section==='Codex')return ['#b0f0e1','#174542'];
-  return palette[t.scene]||palette.first;
-}
-const priorities=['calendar','talk','daily','night','clock','phrase','revise','agents','growth','epithet'];
-const eligible=entries.filter(t=>t.scene!=='work'&&t.shareDefault!==false);
-const recommended=eligible.filter(t=>t.shareDefault);
-if(!recommended.length){
-  const safe=eligible.filter(t=>!t.quote&&!['growth','promises','epithet','assistant','phrase'].includes(t.scene));
-  for(const key of priorities){
-    const hit=safe.find(t=>t.scene===key);
-    if(hit)recommended.push(hit);
+// The same print is shown, enlarged and saved. Only public, bounded facts reach the paper.
+let printURL='',printBlob;
+const receiptInk='#202852';
+function printFacts(){
+  const facts=[];
+  const stats=book.chapters.filter(c=>c.art==='stat'&&c.shareDefault!==false);
+  // Current drafts headline the phrase and put its count in the title.
+  // Older drafts put the count directly in the metric.
+  function metricValue(c){
+    const value=c.items[0].value;
+    if(c.scene!=='phrase'||value!==c.quote)return value;
+    const counts=c.title.match(/[0-9][0-9,]*\s*次/g);
+    return counts?.length===1?counts[0]:'';
   }
-  for(const t of safe)if(!recommended.includes(t))recommended.push(t);
-  recommended.splice(5);
-}
-const picked=new Set(recommended);
-let printURL='',choiceScroll=0;
-function sectionName(t){return t.section.replace(/^你的特别之处\s*·\s*/,'')||t.title.replace(/\n/g,'')}
-function highlight(t){
-  if(t.art==='stat'||t.scene==='assistant')return t.items[0].value;
-  if(t.art==='epithet')return book.epithet.zh;
-  return '';
-}
-function showChoices(prop){
-  const panel=$('customize'),count=element('strong','picked-count'),reset=element('button','restore','恢复推荐');
-  const cards=element('div','choices');
-  if(!recommended.length)reset.hidden=true;
-  count.setAttribute('aria-live','polite');
-  panel.append(count,reset);
-  cards.setAttribute('role','group');cards.setAttribute('aria-label','选择长图内容');
-  prop.append(cards);
-  function refresh(){
-    count.textContent='已选 '+picked.size+' / '+entries.length+' 页';
-    $('read').disabled=!picked.size;
-    reset.disabled=picked.size===recommended.length&&recommended.every(t=>picked.has(t));
-    [...cards.children].forEach((card,i)=>card.querySelector('input').checked=picked.has(entries[i]));
+  const metrics=[
+    ['calendar','连续活跃',/^[\d,]+\s*天$/,'calendar'],
+    ['night','最晚发消息',/^(?:[01]?\d|2[0-3]):[0-5]\d$/,'moon'],
+    ['phrase','常说的话',/^[\d,]+\s*次$/,'bubble'],
+    ['talk','最长的一场对话',/^[\d,]+\s*轮$/,'star'],
+    ['thanks','说过「谢谢」',/^[\d,]+\s*次$/,'heart'],
+    ['clock','最活跃的时段',/^(?:[01]?\d|2[0-3]):[0-5]\d$/,'clock'],
+    ['daily','单日最多消息',/^[\d,]+\s*条$/,'star']
+  ];
+  for(const [scene,label,pattern,icon] of metrics){
+    const chapter=stats.find(c=>c.scene===scene&&pattern.test(metricValue(c)));
+    if(!chapter)continue;
+    let name=label;
+    if(scene==='phrase'){
+      // Never publish arbitrary quotes or a user's private identifiers.
+      if(!/^(hi|hello|ok|你好|继续|谢谢|好的|好了|在吗|还在吗|可以|好|辛苦了)$/i.test(chapter.quote))continue;
+      name='说过「'+chapter.quote+'」';
+    }
+    if(facts.some(row=>row[0]===icon))continue;
+    facts.push([icon,name,metricValue(chapter)]);
+    if(facts.length===3)return facts;
   }
-  reset.onclick=()=>{picked.clear();for(const t of recommended)picked.add(t);refresh()};
-  entries.forEach(t=>{
-    const card=element('label','choice'),input=element('input',''),img=document.createElement('canvas');
-    const [bg,color]=paperColors(t);
-    card.style.setProperty('--stock',bg);card.style.color=color;
-    input.type='checkbox';input.setAttribute('aria-label',sectionName(t)+'，'+t.title);
-    input.onchange=()=>{if(input.checked)picked.add(t);else picked.delete(t);refresh()};
-    img.width=img.height=400;img.setAttribute('aria-hidden','true');
-    const title=element('strong','',highlight(t)||t.title.replace(/\n/g,''));
-    if(!highlight(t)||highlight(t).length>7)title.className='wordy';
-    const name=element('span','',sectionName(t));
-    card.append(img,name,title,input);
-    if(highlight(t))card.append(element('small','',t.scene==='work'?'含作品截图':t.title.replace(/\n/g,'')));
-    cards.append(card);
-    loadIllustration(t).then(pic=>paintArt(img.getContext('2d'),t,pic)).catch(()=>img.hidden=true);
+  const months=Array(12).fill(0);
+  for(const counts of Object.values(s.monthly))counts.forEach((v,i)=>months[i]+=v);
+  const day=new Date(Date.UTC(s.year,0,s.days.indexOf(peak)+1));
+  const high=Math.max(...months);
+  const fallback=[
+    ['star','单日最多消息',fmt(peak)+' 条'],
+    ['calendar','有对话的月份',months.filter(Boolean).length+' 个月'],
+    ['clock','记录跨度',1+(Date.parse(s.last)-Date.parse(s.first))/86400000+' 天'],
+    ['heart','周末活跃',s.days.filter((v,i)=>v&&[0,6].includes(new Date(Date.UTC(s.year,0,i+1)).getUTCDay())).length+' 天']
+  ];
+  if(s.days.filter(x=>x===peak).length===1)
+    fallback.unshift(['calendar','最忙的一天',(day.getUTCMonth()+1)+' 月 '+day.getUTCDate()+' 日']);
+  if(months.filter(x=>x===high).length===1)
+    fallback.unshift(['clock','最活跃的月份',(months.indexOf(high)+1)+' 月']);
+  for(const row of fallback){
+    if(!facts.some(f=>f[0]===row[0]))facts.push(row);
+    if(facts.length===3)break;
+  }
+  return facts;
+}
+function printLine(){
+  if(book.posterLine)return book.posterLine.replace(/\s+/g,' ');
+  const first=Number(s.first.slice(5,7))+' 月 '+Number(s.first.slice(8))+' 日';
+  return first+'，这份记录从这里开始。';
+}
+function pixel(ctx,kind,x,y,size){
+  const icons={
+    calendar:['#fb674b','0100010','1111111','1111111','1000001','1010101','1000001','1111111'],
+    moon:['#8151d8','0011000','0110001','1110000','1110000','1111011','0111110','0011100'],
+    bubble:['#3188e9','0111110','1111111','1010101','1111111','0111110','0011000','0010000'],
+    heart:['#fc4f65','0110110','1111111','1111111','0111110','0011100','0001000'],
+    star:['#ff9022','0001000','0011100','1111111','0111110','0011100','0110110','0100010'],
+    clock:['#3188e9','0011100','0100010','1001001','1001101','1000001','0100010','0011100']
+  };
+  const [color,...rows]=icons[kind];ctx.fillStyle=color;
+  rows.forEach((r,i)=>[...r].forEach((bit,j)=>{if(+bit)ctx.fillRect(x+j*size,y+i*size,size,size)}));
+}
+// Both surfaces use the same artwork coordinates. The live roller casts its
+// own shadow, so only the static export needs the desk and baked-in shading.
+function drawPrint(facts,portrait,scene){
+  const canvas=document.createElement('canvas');
+  // Give the title its own five rows of perforations, leaving the rest of the paper intact.
+  const extra=portrait?5*55:0;
+  canvas.width=1200;canvas.height=2500+extra;
+  const c=canvas.getContext('2d'),navy=receiptInk;
+  const face='"Avenir Next","PingFang SC","Microsoft YaHei",sans-serif';
+  const mono='Menlo,"Courier New","PingFang SC",monospace';
+  function type(text,x,y,size,max,weight=900,align='left',color=navy,font=face){
+    c.font=weight+' '+size+'px '+font;c.textAlign=align;c.fillStyle=color;c.fillText(text,x,y,max);
+  }
+  function rule(y){
+    c.save();c.strokeStyle='#9f989b';c.lineWidth=3;c.setLineDash([14,12]);
+    c.beginPath();c.moveTo(241,y);c.lineTo(959,y);c.stroke();c.restore();
+  }
+  const roller=canvas.height-490;
+  if(scene){
+    const {desk,plate}=scene;
+    // Extend the cover's desk and let one continuous strip run into its roller.
+    c.fillStyle='#6bc5fb';c.fillRect(0,0,1200,canvas.height);
+    // Keep the coffee, clips and pencil at the edges of the blue desk.
+    function blendEdge(x,y,w,h,dx,dy){
+      const fade=c.createLinearGradient(x,y,x+dx,y+dy);
+      fade.addColorStop(0,'#6bc5fb00');fade.addColorStop(1,'#6bc5fb');
+      c.fillStyle=fade;c.fillRect(x+Math.min(0,dx),y+Math.min(0,dy),w,h);
+    }
+    c.drawImage(desk,0,0,desk.width*.8,desk.height*.5,0,0,744,465);
+    blendEdge(340,0,405,466,400,0);
+    blendEdge(0,260,746,207,0,200);
+    c.drawImage(desk,desk.width*.86,desk.height*.5,desk.width*.14,desk.height*.32,1032,600,168,384);
+    blendEdge(1032,644,168,46,0,-45);
+    blendEdge(1032,944,168,42,0,40);
+    const scale=920/324;
+    const top=roller-237*scale;
+    c.drawImage(plate,600-450*scale,top,900*scale,507*scale);
+    const blend=c.createLinearGradient(0,top+20,0,top+400);
+    blend.addColorStop(0,'#6bc5fb');blend.addColorStop(1,'#6bc5fb00');
+    c.fillStyle=blend;c.fillRect(0,top-2,1200,410);
+  }
+  c.save();
+  c.beginPath();c.moveTo(140,roller-2);c.lineTo(140,432);
+  for(let x=140;x<1060;x+=20){c.lineTo(x+10,422);c.lineTo(x+20,432)}
+  c.lineTo(1060,roller-2);c.closePath();
+  const stock=c.createLinearGradient(146,455,1050,roller-30);
+  stock.addColorStop(0,'#fffdf0');stock.addColorStop(.52,'#fff6e8');stock.addColorStop(1,'#f9e6da');
+  if(scene){c.shadowColor='#20457745';c.shadowOffsetY=16;c.shadowOffsetX=14;c.shadowBlur=33}
+  c.fillStyle=stock;c.fill();c.restore();
+  if(scene){
+    const shade=c.createLinearGradient(0,roller-88,0,roller);
+    shade.addColorStop(0,'#69434600');shade.addColorStop(1,'#58384469');
+    c.fillStyle=shade;c.fillRect(140,roller-88,920,86);
+  }
+  for(let i=0;i<28+extra/55;i++)for(const x of [172,1028]){
+    const y=469+i*55;
+    c.beginPath();c.arc(x,y,10,0,Math.PI*2);
+    c.fillStyle=!scene||y<roller-170?'#6ac4fa':'#edcebd';c.fill();
+    c.beginPath();c.arc(x,y,10,Math.PI,2*Math.PI);c.strokeStyle='#48396133';c.lineWidth=3;c.stroke();
+  }
+  if(scene){
+    const {atlas}=scene;
+    c.save();c.translate(140,255);c.rotate(-.088);
+    type(s.year,0,0,203,462,1000,'left','#fff9ee');
+    type('Vibe Coding 年度总结',0,105,65,460,1000,'left',ink);
+    c.restore();
+    // The chin rests at the paper edge. Only the fingers cast shadows onto the slip.
+    c.save();
+    c.imageSmoothingQuality='high';
+    c.beginPath();c.rect(0,0,1200,510);
+    c.moveTo(740,432);
+    for(let x=740;x<860;x+=20){c.lineTo(x+10,422);c.lineTo(x+20,432)}
+    c.lineTo(860,490);c.lineTo(740,490);c.closePath();
+    c.clip('evenodd');
+    c.shadowColor='#24396b26';c.shadowOffsetY=10;c.shadowBlur=17;
+    c.drawImage(atlas,560,20,500,500);
+    c.restore();
+  }
+  const who=book.displayName||book.owner?.name;
+  type((who?who+' ':'我')+'的年度打印单',237,551,47,447);
+  type(book.demo?'虚构示例':[s.first,s.last].map(x=>x.slice(5).replace('-','.')).join('—'),960,548,34,260,700,'right',navy,mono);
+  rule(598);
+  type(fmt(s.messages),234,802,181,520,1000);
+  type('条消息',957,796,54,179,900,'right');
+  type(fmt(s.sessions)+' 场对话',242,915,52,343,850);
+  type(fmt(s.activeDays)+' 个活跃日',958,915,52,350,850,'right');
+  rule(971);
+  facts.forEach(([icon,label,value],i)=>{
+    const y=1083+i*119;
+    pixel(c,icon,241,y-43,7);
+    type(label,317,y,45,336,800);
+    const start=317+Math.min(336,c.measureText(label).width)+23;
+    type(value,958,y+2,54,270,900,'right');
+    const end=958-Math.min(270,c.measureText(value).width)-22;
+    c.fillStyle='#978f96';
+    for(let x=start;x<end;x+=16)c.fillRect(x,y-10,5,5);
   });
-  refresh();
-  prop.scrollTop=choiceScroll;
-  prop.onscroll=()=>{choiceScroll=prop.scrollTop};
-}
-function savePrint(){
-  if(!printURL)return;
-  const a=document.createElement('a');
-  a.download='botlearn-'+s.year+'-年度长图.png';
-  a.href=printURL;a.click();
-}
-async function showPrint(prop){
-  const chosen=entries.filter(t=>picked.has(t));
-  const edit=element('button','restore','重新选择');
-  edit.onclick=()=>go(last-1);
-  $('customize').append(element('strong','picked-count','已选 '+chosen.length+' 页'),edit);
-  const status=element('p','printing','正在排版…');
-  status.setAttribute('role','status');
-  prop.append(status);prop.scrollTop=0;
-  try{
-    const blob=await makePrint(chosen,()=>status.isConnected);
-    if(!status.isConnected)return;
-    const image=new Image();
-    image.alt='我的 '+s.year+' AI 年度长图，包含'+chosen.map(sectionName).join('、');
-    printURL=URL.createObjectURL(blob);
-    image.src=printURL;
-    await image.decode();
-    if(!status.isConnected)return;
-    status.replaceWith(image);
-    $('read').disabled=false;
-  }catch(e){
-    if(status.isConnected)status.textContent='长图生成失败，请返回调整选择后重试。';
+  rule(1382);
+  const line=printLine(),chars=Array.from(line);
+  let cut=chars.length;
+  if(cut>14){
+    const stops=chars.map((ch,i)=>/[，。！？、；]/.test(ch)?i+1:0).filter(i=>i>=chars.length-15&&i<=15&&i>=4&&i<=chars.length-4);
+    cut=stops.sort((a,b)=>Math.abs(a-chars.length/2)-Math.abs(b-chars.length/2))[0]||Math.ceil(cut/2);
   }
-}
-const images=new Map();
-function getPicture(src){
-  if(!src)return Promise.resolve(null);
-  if(!images.has(src)){
-    const img=new Image();img.src=src;
-    images.set(src,img.decode().then(()=>img));
-  }
-  return images.get(src);
-}
-const customArt=new Set(['switch','threads','assistant','growth']);
-function loadIllustration(t){
-  if(customArt.has(t.scene))return Promise.resolve(null);
-  const src=t.scene==='work'?firstWork:t.scene==='promises'?props.thanks:props[t.scene]||plates[t.backdrop];
-  return getPicture(src||mascot().src);
-}
-const family='"Avenir Next","PingFang SC","Microsoft YaHei",sans-serif';
-function lettering(ctx,str,x,y,size,color,width,weight=800,align='left'){
-  ctx.fillStyle=color;ctx.textAlign=align;ctx.font=weight+' '+size+'px '+family;
-  ctx.fillText(str,x,y,width);
-}
-function drawMiniature(ctx,t,color){
-  const kind=t.scene;
-  ctx.save();
-  ctx.translate(200,200);ctx.rotate(-.07);ctx.translate(-200,-200);
-  if(kind==='assistant'){
-    const bars=s.monthly[t.section]||[],max=Math.max(1,...bars);
-    round(ctx,24,70,350,275,35,'#20296030');
-    round(ctx,24,60,350,275,35,pap);
-    lettering(ctx,t.section,53,117,35,color,252);
-    lettering(ctx,fmt(s.runtimes[t.section])+' 条消息',54,156,23,color,290,700);
-    bars.forEach((v,i)=>{
-      const h=Math.max(6,108*v/max);
-      round(ctx,53+i*25,302-h,16,h,8,v===max?red:color);
-    });
-  }else if(kind==='threads'){
-    for(let i=0;i<4;i++){
-      const left=i%2===0,x=left?38:132,y=42+i*79;
-      const fill=left?'#fffdf5':'#4775dc';
-      round(ctx,x,y+5,218,64,26,'#19426932');
-      round(ctx,x,y,218,64,26,fill);
-      ctx.beginPath();
-      ctx.moveTo(x+(left?32:160),y+55);ctx.lineTo(x+(left?3:217),y+76);
-      ctx.lineTo(x+(left?12:202),y+40);ctx.fill();
-      if(i===3)for(let j=0;j<3;j++)round(ctx,x+63+36*j,y+25,15,15,8,pap);
-      else round(ctx,x+24,y+25,117+(i%3)*24,14,7,left?'#93beff':'#bbdbff');
-    }
-  }else if(kind==='switch'){
-    const names=nums.filter(([,n])=>n>0).slice(0,3);
-    names.forEach(([name,n],i)=>{
-      const x=26+26*i,y=49+76*i;
-      round(ctx,x,y,289,101,20,['#ffad83','#8acfb7','#ffda7a'][i]);
-      lettering(ctx,name,x+20,y+53,30,ink,248);
-    });
-    round(ctx,77,291,240,64,19,ink);
-    lettering(ctx,'⌘   +   TAB',197,336,33,pap,200,900,'center');
-  }else if(kind==='growth'){
-    const labels=t.growth.map(g=>g.area);
-    round(ctx,55,42,294,330,25,'#9369d4');
-    round(ctx,55,32,294,327,25,pap);
-    for(let j=0;j<6;j++)round(ctx,87+j*43,15,14,45,7,color);
-    labels.forEach((label,i)=>{
-      round(ctx,86,93+62*i,35,35,10,'#c6efcd');
-      lettering(ctx,'✓',103,122+i*62,28,'#166155',31,850,'center');
-      lettering(ctx,label,138,122+i*62,28,color,179);
-    });
-  }
-  ctx.restore();
-}
-
-// All chapter art uses a 400 × 400 local space, including the small selection thumbnails.
-function paintArt(ctx,t,img){
-  const k=t.scene,[bg,color]=paperColors(t);
-  if(customArt.has(k))return drawMiniature(ctx,t,color);
-  ctx.save();
-  if(['talk','night','phrase','epithet'].includes(k)){
-    const w=400*img.width/img.height;
-    ctx.beginPath();ctx.rect(0,0,400,400);ctx.clip();
-    ctx.drawImage(img,400-w,0,w,400);
-    const fade=ctx.createLinearGradient(0,0,125,0);
-    fade.addColorStop(0,bg);fade.addColorStop(1,bg+'00');
-    ctx.fillStyle=fade;ctx.fillRect(0,0,125,400);
-    if(k==='epithet'){
-      lettering(ctx,book.epithet.zh,212,301,39,ink,230,900,'center');
-      lettering(ctx,book.epithet.en,212,332,18,ink,228,700,'center');
-    }
-    if(k==='phrase')lettering(ctx,t.quote?.length<=12&&t.shareText?.includes(t.quote)?t.quote:highlight(t),207,79,32,ink,176,900,'center');
-  }else if(k==='work'){
-    ctx.translate(200,200);ctx.rotate(.07);
-    const scale=Math.min(359/img.width,333/img.height),w=img.width*scale,h=img.height*scale;
-    round(ctx,-w/2-10,-h/2-10,w+20,h+20,16,'#fff8ef');
-    ctx.drawImage(img,-w/2,-h/2,w,h);
-  }else{
-    ctx.translate(200,200);ctx.rotate(.055);ctx.translate(-174,-174);ctx.scale(.87,.87);
-    const h=400*img.height/img.width;
-    ctx.drawImage(img,0,(400-h)/2,400,h);
-    if(k==='calendar'){
-      lettering(ctx,t.evidence[0].date.slice(0,7).replace('-',' / '),200,165,26,'white',228,900,'center');
-      const month=Number(t.evidence[0].date.slice(5,7));
-      const start=new Date(Date.UTC(s.year,month-1,1));
-      const offset=(start-Date.UTC(s.year,0,1))/86400000;
-      const total=new Date(Date.UTC(s.year,month,0)).getUTCDate();
-      for(let day=1;day<=total;day++){
-        const i=day-1+start.getUTCDay(),x=65+i%7*45,y=216+Math.floor(i/7)*24;
-        const count=s.days[offset+day-1];
-        if(count)round(ctx,x-18,y-17,36,22,7,'rgba(255,143,42,'+(.25+.75*count/peak)+')');
-        lettering(ctx,day,x,y,16,ink,35,800,'center');
-      }
-    }else if(k==='daily'){
-      const date=new Date(t.evidence[0].date+'T00:00:00Z');
-      const day=s.days[(date-Date.UTC(s.year,0,1))/86400000]===peak?date:new Date(Date.UTC(s.year,0,1+s.days.indexOf(peak)));
-      lettering(ctx,(day.getUTCMonth()+1)+' 月',200,153,35,color,220,850,'center');
-      lettering(ctx,day.getUTCDate(),200,289,121,color,223,950,'center');
-    }else if(k==='clock'){
-      const time=highlight(t).match(/(\d\d?):(\d\d)/);
-      ctx.translate(200,218);
-      if(time){
-        for(const [angle,len,w] of [[+time[1]*30+time[2]/2,52,12],[time[2]*6,79,8]]){
-          ctx.save();ctx.rotate(angle*Math.PI/180);round(ctx,-w/2,-len,w,len+9,w/2,ink);ctx.restore();
-        }
-        round(ctx,-9,-9,18,18,9,red);
-      }else lettering(ctx,'✦',0,28,82,color,120,800,'center');
-    }
-  }
-  ctx.restore();
-}
-
-function wrapCopy(ctx,str,width,size,weight){
-  ctx.font=weight+' '+size+'px '+family;
-  const result=[];
-  let line='';
-  for(const ch of str.replace(/\s+/g,' ').trim()){
-    if(line&&ctx.measureText(line+ch).width>width&&!/[。，、！？：」”）]/.test(ch)){
-      result.push(line);line='';
-    }
-    line+=ch;
-  }
-  if(line)result.push(line);
-  return result;
-}
-function layoutChapter(ctx,t){
-  const metric=highlight(t);
-  const title=t.title.replace(/\n/g,'');
-  const heading=wrapCopy(ctx,title,606,54,900);
-  if(heading.length===2&&heading[1].length<5){
-    const mid=title.search(/[，。？！]/);
-    if(mid>1&&mid<title.length-3&&Math.max(mid+1,title.length-mid-1)<=12){
-      heading.splice(0,2,title.slice(0,mid+1),title.slice(mid+1));
-    }else if(title.length<=13)heading.splice(0,2,title);
-  }
-  const body=wrapCopy(ctx,t.shareText||t.body,615,39,600);
-  let extra=[];
-  if(t.scene==='agents')extra=t.items.map(x=>x.name+'   '+x.value);
-  if(t.scene==='assistant')extra=t.items.slice(1,4).map(x=>x.name+'  '+x.value);
-  if(!t.shareText&&t.promises)extra=t.promises.map(x=>x.text);
-  if(!t.shareText&&t.growth)extra=t.growth.map(x=>x.area+' · '+x.before+' → '+x.after);
-  if(t.art==='records'&&t.scene!=='assistant')extra=t.items.map(x=>x.name+'  '+x.value);
-  const rows=t.scene==='agents'?extra:extra.flatMap(v=>wrapCopy(ctx,v,1000,37,750));
-  const base=105+(metric?112:0)+heading.length*67+21+body.length*55+60;
-  return {t,heading,metric,body,rows,base:Math.max(base,462),h:Math.max(base,462)+(rows.length?rows.length*56+89:0)};
-}
-function drawChapter(ctx,block,img,index){
-  const {t,heading,metric,body,rows,base,h}=block;
-  const [bg,color]=paperColors(t);
-  ctx.fillStyle=bg;ctx.fillRect(0,0,1200,h+1);
-  const edge=['talk','night','phrase','epithet'].includes(t.scene);
-  const size=edge?Math.min(base,505):485;
-  ctx.save();
-  ctx.translate(1200-size,edge?base-size:(base-size)/2);
-  ctx.scale(size/400,size/400);
-  paintArt(ctx,t,img);
-  ctx.restore();
-  const left=68;
-  round(ctx,left,53,77,51,16,color);
-  lettering(ctx,pad(index+1),left+38,91,35,bg,65,900,'center');
-  lettering(ctx,sectionName(t),left+97,91,36,color,488,750);
-  let y=115;
-  if(metric){
-    y+=100;
-    lettering(ctx,metric,left,y,104,color,580,1000);
-    y+=12;
-  }
-  for(const line of heading)lettering(ctx,line,left,y+=67,54,color,625,900);
-  y+=21;
-  for(const line of body)lettering(ctx,line,left,y+=55,39,color,637,600);
-  if(rows.length){
-    round(ctx,64,base-14,1072,h-base-30,30,'#ffffffa6');
-    rows.forEach((line,i)=>{
-      const y=base+43+56*i;
-      lettering(ctx,line,92,y,37,color,t.scene==='agents'?505:1016,750);
-      if(t.scene==='agents'){
-        const pct=clamp(parseFloat(t.items[i]?.value)||0,0,100);
-        round(ctx,635,y-27,450,25,12,'#d4e1f6');
-        if(pct)round(ctx,635,y-27,4.5*pct,25,12,['#ff8957','#5774f4','#18a789'][i%3]);
-      }
-    });
-  }
-}
-function printCover(ctx,plate){
-  ctx.fillStyle='#78caff';ctx.fillRect(0,0,1200,690);
-  ctx.drawImage(plate,0,48,1200,675);
-  const wash=ctx.createLinearGradient(0,0,0,370);
-  wash.addColorStop(0,'#9bdcff');wash.addColorStop(.6,'#9bdcfff5');wash.addColorStop(1,'#9bdcff00');
-  ctx.fillStyle=wash;ctx.fillRect(0,0,1200,370);
-  const name=book.displayName||book.owner?.name;
-  lettering(ctx,'bot learn',64,81,50,ink,245,1000);
-  lettering(ctx,(name?name+' 的':'我的')+' Vibe Coding 年报'+(book.demo?' · 虚构示例':''),1136,78,35,ink,780,800,'right');
-  lettering(ctx,s.year+' Vibe Coding 年度总结',600,215,106,ink,1060,1000,'center');
-  ctx.fillStyle=pap;ctx.fillRect(0,675,1200,239);
-  [[s.messages,'条消息'],[s.sessions,'场对话'],[s.activeDays,'个活跃日']].forEach(([num,label],i)=>{
-    const x=232+i*368;
-    lettering(ctx,fmt(num),x,795,87,ink,330,1000,'center');
-    lettering(ctx,label,x,859,39,ink,325,700,'center');
-    if(i)round(ctx,x-185,745,3,112,1,'#dfd9cb');
+  const lines=[chars.slice(0,cut).join(''),chars.slice(cut).join('')].filter(Boolean);
+  c.save();c.translate(600,1513);c.rotate(-.025);
+  lines.forEach((l,i)=>{
+    const y=(i-(lines.length-1)/2)*74+16;
+    c.font='900 54px '+face;
+    const w=Math.min(718,c.measureText(l).width);
+    if(i===lines.length-1)round(c,-w/2-8,y-16,w+16,25,4,'#ffd464');
+    type(l,0,y,54,718,900,'center');
   });
-}
-async function makePrint(chapters,active){
-  const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
-  const layout=chapters.map(t=>layoutChapter(ctx,t));
-  const height=914+layout.reduce((n,block)=>n+block.h,0)+490;
-  // Keep one PNG, even on phones with lower canvas dimension and area limits.
-  const scale=Math.min(1,15500/height,Math.sqrt(15000000/(height*1200)));
-  canvas.width=Math.floor(1200*scale);canvas.height=Math.floor(height*scale);
-  ctx.scale(canvas.width/1200,canvas.height/height);
-  const plate=document.querySelector('.plate');
-  await plate.decode();
-  printCover(ctx,plate);
-  ctx.translate(0,914);
-  for(const [i,block] of layout.entries()){
-    if(!active())return;
-    const img=await loadIllustration(block.t);
-    drawChapter(ctx,block,img,i);
-    ctx.translate(0,block.h);
+  c.restore();
+  rule(1644);
+  if(portrait){
+    const {zh,en}=book.epithet;
+    // The original square illustrations include a pedestal. Frame just Atlas and the props.
+    c.font='1000 75px '+face;
+    const zhWidth=c.measureText(zh).width;
+    c.font='700 35px '+face;
+    const width=Math.min(448,Math.max(200,zhWidth,c.measureText(en).width));
+    const x=600+(252-width)/2;
+    c.save();
+    c.translate(x-149,1644+extra/2);
+    c.beginPath();c.arc(0,0,103,0,Math.PI*2);
+    c.fillStyle='#ffca5c';c.fill();
+    c.beginPath();c.arc(0,0,96,0,Math.PI*2);
+    c.strokeStyle='#fffdf3';c.lineWidth=7;c.stroke();c.clip();
+    c.drawImage(portrait,-169,-111,338,338);
+    c.restore();
+    type('年度称号',x,1725,36,200,800,'left','#735141');
+    pixel(c,'star',x+165,1695,5);
+    type(zh,x,1816,75,445,1000);
+    type(en,x,1871,35,448,700,'left','#5d5971');
+    rule(1644+extra);
   }
-  const footer=document.createElement('canvas');footer.width=1200;footer.height=490;
-  const c=footer.getContext('2d');c.fillStyle=pap;c.fillRect(0,0,1200,490);
-  lettering(c,'bot learn',94,151,62,ink,500,950);
+  // 2/3 of the 9 px QR module is 6 whole pixels, including its quiet zone.
+  c.save();c.translate(200,roller-30);c.scale(2/3,2/3);c.translate(0,-canvas.height);
+  type('bot learn',96,canvas.height-289,65,480,1000,'left',ink);
   drawCourseQR(c,ink,red,false,true);
-  ctx.drawImage(footer,0,0);
-  return new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(),'image/png'));
+  c.restore();
+  return canvas;
+}
+function printDescription(facts){
+  return [s.year+' Vibe Coding 年度总结',book.displayName||book.owner?.name,s.first,s.last,summary,
+    ...facts.map(([,k,v])=>k+' '+v),printLine(),book.epithet?.zh,book.epithet?.en].filter(Boolean).join('，');
+}
+function titlePortrait(){
+  if(!props.portrait)return null;
+  const image=new Image();image.src=props.portrait;return image;
+}
+
+async function showResult(prop){
+  const desk=element('div','desk finish-desk'),rig=element('div','rig');
+  for(const plate of document.querySelectorAll('#intro .rig > .plate')){
+    const copy=plate.cloneNode();
+    copy.removeAttribute('style');copy.alt='';
+    rig.append(copy);
+  }
+  rig.append(element('div','meter'));
+  const base=element('div','machine-wrap'),slot=element('div','feed');
+  const receipt=element('canvas','receipt'),facts=printFacts(),portrait=titlePortrait();
+  receipt.setAttribute('role','img');
+  receipt.setAttribute('aria-label',printDescription(facts));
+  base.append(rig);desk.append(base,slot);prop.append(desk);
+  if(portrait)await portrait.decode();
+  if(!desk.isConnected)return;
+  const artwork=drawPrint(facts,portrait);
+  // Crop from the serrated edge to the lip of the roller in poster coordinates.
+  receipt.width=920;receipt.height=artwork.height-490-422-2;
+  receipt.getContext('2d').drawImage(artwork,-140,-422);
+  slot.append(receipt);
+  bindPaperFeed(prop,desk,receipt);
+}
+
+// The native scroll surface supplies touch inertia and trackpad deltas. Its
+// only moving visual is the paper, clipped at the fixed edge of the platen.
+function bindPaperFeed(prop,desk,receipt){
+  const scroll=element('div','paper-scroll'),hint=element('button','feed-guide');
+  scroll.tabIndex=0;
+  scroll.setAttribute('role','region');
+  scroll.setAttribute('aria-label','年度打印单，上下滚动控制进纸和退纸');
+  hint.append(element('i',''),element('span','wheel-tip','滚动查看完整单据'),element('span','touch-tip','上滑查看完整单据'));
+  prop.append(scroll);scroll.append(hint);
+  // Stop at the divider below the third fact. Leave a paper edge even at full rewind.
+  const initial=970/receipt.height,lip=0.045;
+  const range=()=>scroll.scrollHeight-scroll.clientHeight;
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let lastTop=0;
+  function move(){
+    const top=scroll.scrollTop;
+    const printed=lip+(1-lip)*clamp(top/range(),0,1);
+    receipt.style.setProperty('--unprinted',(1-printed)*100+'%');
+    desk.style.setProperty('--travel',Math.round(printed*receipt.height)+'px');
+    hint.style.setProperty('--guide',.3003+printed*receipt.height/receipt.width*.36);
+    hint.hidden=printed>initial+.01;
+    if(top!==lastTop){
+      receipt.classList.remove('starting');
+      hint.classList.remove('starting');
+    }
+    lastTop=top;
+  }
+  scroll.scrollTop=range()*(initial-lip)/(1-lip);
+  move();
+  receipt.classList.add('starting');hint.classList.add('starting');
+  scroll.addEventListener('scroll',move);
+  hint.onclick=()=>{
+    scroll.focus({preventScroll:true});
+    scroll.scrollTo({top:range(),behavior:reduced?'instant':'smooth'});
+  };
+}
+
+// Produce the original full-resolution poster only on request. Use the same PNG for
+// preview, clipboard and download, including when returning to the modal.
+async function openPoster(){
+  sheet('我的年度海报');
+  const status=add('p','正在生成海报…','print-status');
+  status.setAttribute('role','status');
+  const facts=printFacts();
+  try{
+    if(!printURL){
+      const desk=new Image(),atlas=new Image(),plate=document.querySelectorAll('#intro .rig > .plate')[2];
+      atlas.src='__ART_peek__';
+      desk.src=getComputedStyle(document.body).getPropertyValue('--desktop-art').match(/data:image\/webp;base64,[\w+/=]+/)[0];
+      const portrait=titlePortrait();
+      await Promise.all([desk.decode(),plate.decode(),atlas.decode(),portrait?.decode()]);
+      if(!status.isConnected||!modal.open)return;
+      const canvas=drawPrint(facts,portrait,{desk,plate,atlas});
+      const blob=await new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(),'image/png'));
+      if(!status.isConnected||!modal.open)return;
+      printBlob=blob;
+      printURL=URL.createObjectURL(blob);
+    }
+    const image=new Image();
+    image.alt=printDescription(facts);
+    image.src=printURL;await image.decode();
+    if(!status.isConnected||!modal.open)return;
+    const pane=element('button','poster-paper');
+    pane.setAttribute('aria-label','放大海报');
+    pane.setAttribute('aria-pressed','false');
+    pane.onclick=()=>{
+      const expand=pane.getAttribute('aria-pressed')!=='true';
+      pane.setAttribute('aria-pressed',String(expand));
+      pane.setAttribute('aria-label',expand?'缩小海报':'放大海报');
+      pane.scrollTop=0;
+    };
+    pane.append(image);
+    const actions=element('div','poster-actions');
+    const copy=element('button','btn copy-png','复制图片'),save=element('a','btn','保存图片');
+    save.href=printURL;save.download='botlearn-'+s.year+'-年度打印单.png';
+    copy.onclick=async()=>{
+      copy.disabled=true;
+      try{
+        await navigator.clipboard.write([new ClipboardItem({'image/png':printBlob})]);
+        status.textContent='图片已复制，可以直接粘贴。';
+      }catch{
+        status.textContent='浏览器未允许复制，请长按或右键复制图片，也可以保存到本地。';
+      }finally{copy.disabled=false}
+    };
+    actions.append(copy,save);
+    status.textContent='';
+    status.before(pane);status.after(actions);
+  }catch(e){
+    if(status.isConnected)status.textContent='海报生成失败，请关闭后重试。';
+  }
 }

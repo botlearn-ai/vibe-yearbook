@@ -148,6 +148,8 @@ def validate_story(story, year):
         ("title", 54), ("subtitle", 200), ("scope", 700), ("closing", 54), ("takeaway", 200))}
     result["theme"] = field(story, "theme", 64, True)
     result["tagline"] = field(story, "tagline", 120, True)
+    if "posterLine" in story:
+        result["posterLine"] = field(story, "posterLine", 26)
     if "displayName" in story:
         result["displayName"] = field(story, "displayName", 18, True)
     result["sticker"] = field(story, "sticker", 10, True)
@@ -384,7 +386,36 @@ def atlas_scene(chapter, index, first_work):
     return "first"
 
 
-def atlas_template(template, first_work, scenes):
+# Choose a costume from the public title. No personality score is needed.
+TITLE_PORTRAITS = (
+    ("导演|制片|剪辑|场记|摄影|director|filmmaker", "director"),
+    ("指挥|调度|统筹|调音|conductor|orchestrator", "conductor"),
+    ("建筑|架构|蓝图|architect", "architect"),
+    ("侦探|破案|追踪|探案|detective", "detective"),
+    ("研究|实验|科学|科研|scientist|researcher", "scientist"),
+    ("工程|机械|修理|维修|engineer", "engineer"),
+    ("黑客|程序|代码|开发|编程|coder|hacker|developer", "coder"),
+    ("音乐|乐队|吉他|主唱|作曲|musician|singer|guitarist", "musician"),
+    ("策展|画师|画家|设计|美术|艺术|curator|designer|artist", "curator"),
+    ("创业|合伙人|创始|火箭|founder|entrepreneur", "founder"),
+    ("产品|策划|企划|规划|planner|product", "planner"),
+    ("打磨|雕琢|精修|润色|校对|抛光|polisher|refiner", "polisher"),
+    ("匠|手艺|雕刻|工坊|artisan|craft", "artisan"),
+    ("搭档|伙伴|同伴|陪练|partner|companion", "partner"),
+    ("冒险|探险|探索|开拓|领航|向导|explorer|pioneer", "explorer"),
+    ("多面手|全能|多线|斜杠|百变|multitasker|generalist", "multitasker"),
+)
+
+
+def atlas_portrait(epithet):
+    for title in (epithet["zh"], epithet["en"]):
+        for pattern, name in TITLE_PORTRAITS:
+            if re.search(pattern, title, re.I):
+                return "portraits/" + name
+    return "finale"
+
+
+def atlas_template(template, first_work, scenes, epithet=None):
     """Bundle the artwork once, keeping files and user-supplied paths out of story JSON."""
     root = ASSETS / "atlas"
 
@@ -397,7 +428,7 @@ def atlas_template(template, first_work, scenes):
         if scene not in scenes:
             for name in pair:
                 template = template.replace("url('__ART_" + name + "__')", "none")
-    for name in ("1", "2", "3", "desk", "d2", "m2", "d3", "m3", "d4", "rig"):
+    for name in ("1", "2", "3", "desk", "d2", "m2", "d3", "m3", "d4", "peek", "rig"):
         if "__ART_" + name + "__" not in template:
             continue
         suffix = "svg" if name == "rig" else "webp"
@@ -407,6 +438,9 @@ def atlas_template(template, first_work, scenes):
         scenes = scenes | {"thanks"}
     props = {key: uri((root / (key + ".webp")).read_bytes(), "webp")
              for key in sorted(ATLAS_PROPS.intersection(scenes))}
+    if epithet:
+        portrait = root / (atlas_portrait(epithet) + ".webp")
+        props["portrait"] = uri(portrait.read_bytes(), "webp")
     template = template.replace("__ATLAS_PROPS__", json.dumps(props, separators=(",", ":")))
     # A first project and a paper plane use the same sky. Embed each backdrop once.
     backdrops = {ATLAS_BACKDROPS[key] for key in scenes if key in ATLAS_BACKDROPS}
@@ -433,7 +467,7 @@ def assemble(path, stats, story, music=None, first_work=None):
             if chapter["scene"] in ATLAS_BACKDROPS:
                 chapter["backdrop"] = ATLAS_BACKDROPS[chapter["scene"]]
         story = dict(story, chapters=chapters)
-        template = atlas_template(template, first_work, {c["scene"] for c in chapters})
+        template = atlas_template(template, first_work, {c["scene"] for c in chapters}, story.get("epithet"))
     else:
         require(first_work is None, "--first-work 仅适用于 atlas 主题")
     if music is not None:
