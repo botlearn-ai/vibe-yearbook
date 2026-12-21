@@ -144,6 +144,23 @@ class CleanupAndTraitTests(unittest.TestCase):
         self.assertEqual(two["sharedDays"], two["activeDays"])
         self.assertTrue(all(a["topProjects"] for a in two["agents"]))
 
+    def test_agents_report_what_each_one_is_used_for(self):
+        rows = history(runtime="cc", text="提交并开 PR") + history(runtime="codex", project="p2", text="读一下这份文档")
+        for row in rows[150:]:
+            row["session"] = "x" + row["session"]
+        cc, codex = PersonaTests.run_analyze(PersonaTests(), rows)["agents"]["agents"]
+        self.assertEqual([s["key"] for s in cc["standout"]], ["pr"])
+        self.assertEqual([s["key"] for s in codex["standout"]], ["doc"])
+        self.assertEqual(cc["standout"][0]["ofAll"], 1.0)
+        self.assertEqual(cc["standout"][0]["messages"], 150)
+
+    def test_agents_standout_needs_a_clear_gap(self):
+        rows = history(runtime="cc", text="看下预览") + history(runtime="codex", project="p2", text="看下预览")
+        for row in rows[150:]:
+            row["session"] = "x" + row["session"]
+        for agent in PersonaTests.run_analyze(PersonaTests(), rows)["agents"]["agents"]:
+            self.assertEqual(agent["standout"], [])
+
     def test_stat_page_needs_one_value(self):
         story = {"title": "t", "subtitle": "s", "scope": "s", "closing": "c", "takeaway": "t",
                  "chapters": [{"title": "t", "body": "b", "art": "stat",

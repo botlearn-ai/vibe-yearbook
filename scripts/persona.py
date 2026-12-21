@@ -22,9 +22,23 @@ FLAGS = {
     "rule": re.compile(r"以后|每次|永远|不要再|别再|记住|规范|原则|必须"),
 }
 
+# What the message asks for. Only used to tell one assistant's work from another's.
+WORK = {
+    "pr": ("提 PR 和合并", re.compile(r"(?<![a-z])pr(?![a-z])|pull request|合并|合进|\bmerge\b", re.I)),
+    "preview": ("看预览", re.compile(r"预览|preview", re.I)),
+    "doc": ("读写文档", re.compile(r"文档|飞书|wiki|\bdocs?\b", re.I)),
+    "design": ("做图和设计", re.compile(r"配图|做图|头图|海报|插画|设计稿|版式|figma", re.I)),
+    "media": ("配音和视频", re.compile(r"配音|音频|视频|字幕|剪辑")),
+    "ship": ("上线和同步", re.compile(r"上线|部署|发布|同步到|\b(?:deploy|prod)\b", re.I)),
+    "data": ("查数据和分析", re.compile(r"数据|统计|表格|分析一下|对比一下")),
+    "fix": ("修问题", re.compile(r"报错|修复|修一下|\b(?:bug|fix|error)\b", re.I)),
+}
+STANDOUT_MIN, STANDOUT_RATIO = 10, 1.5   # Enough messages, and clearly more than with any other assistant.
+
 
 def flags(text):
     found = [k for k, rx in FLAGS.items() if rx.search(text)]
+    found += ["work:" + k for k, (_, rx) in WORK.items() if rx.search(text)]
     if len(WORD.findall(text)) > 2 * len(CJK.findall(text)) and WORD.search(text):
         found.append("english")
     return tuple(found)
@@ -323,8 +337,21 @@ def agents(events, ids):
             if k != "Other" and (len(v) >= 50 or len(v) / len(events) >= 0.05)}
     if len(keep) < 2:
         return []
+    work = {name: Counter(f[5:] for e in rs for f in e.flags if f.startswith("work:"))
+            for name, rs in keep.items()}
     out = []
     for name, rs in sorted(keep.items(), key=lambda kv: -len(kv[1])):
+        standout = []
+        for key, (label, _) in WORK.items():
+            n, share = work[name][key], work[name][key] / len(rs)
+            elsewhere = max(work[o][key] / len(keep[o]) for o in keep if o != name)
+            if n >= STANDOUT_MIN and share >= STANDOUT_RATIO * elsewhere:
+                standout.append({
+                    "key": key, "name": label, "messages": n, "share": round(share, 3),
+                    "elsewhere": round(elsewhere, 3),
+                    "ofAll": round(n / sum(work[o][key] for o in keep), 3),
+                    "ref": next(e.source for e in rs if "work:" + key in e.flags)})
+        standout.sort(key=lambda x: x["elsewhere"] - x["share"])
         sessions = defaultdict(list)
         for e in rs:
             sessions[e.session].append(e)
@@ -344,6 +371,7 @@ def agents(events, ids):
             "topProjects": [{"project": ids[k], "messages": n,
                              "ref": next(e.source for e in rs if e.project == k)}
                             for k, n in projects.most_common(3)],
+            "standout": standout[:3],
             "refs": [rs[0].source, rs[-1].source],
         })
     days = defaultdict(set)
