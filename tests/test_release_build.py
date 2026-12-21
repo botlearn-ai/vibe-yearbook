@@ -59,7 +59,8 @@ class ReleaseBuildTests(unittest.TestCase):
                 digest, name = line.split("  ")
                 self.assertEqual(sha256(z.read("vibe-yearbook/" + name)).hexdigest(), digest)
         html = (self.out / "demo.html").read_text(encoding="utf-8")
-        self.assertIn("生成长图", html)
+        self.assertIn("保存分享海报", html)
+        self.assertNotIn("生成长图", html)
         self.assertIn("connect-src 'none'", html)
 
         runtime = source / "scripts/render.py"

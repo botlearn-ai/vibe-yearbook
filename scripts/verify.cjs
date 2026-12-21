@@ -129,7 +129,7 @@ async function verify(browser, html, mobile) {
       await press('#mute');
       await page.waitForFunction(() => muted && !running && !hasSignal());
       step = '固定位置连续翻页和正文进度';
-      const count = await page.evaluate(() => last - 2);
+      const count = await page.evaluate(() => last - 1);
       const button = await page.locator('#read').boundingBox();
       const x = button.x + button.width / 2, y = button.y + button.height / 2;
       for (let i = 1; i <= count; i++) {
@@ -144,25 +144,45 @@ async function verify(browser, html, mobile) {
         if (mobile) await page.touchscreen.tap(x,y);
         else await page.mouse.click(x,y);
       }
-      step = '定制年报与重新选择';
+      step = '年度结果、打印动画与分享弹窗';
       await press('#read');
-      await check(() => pos === last-1 && !book.chapters.some(t=>t.persona) &&
-        document.querySelectorAll('.choice').length === book.chapters.length &&
-        !entries.some(t=>t.scene==='work' && picked.has(t)));
-      await page.evaluate(()=>{
-        for(const box of document.querySelectorAll('.choice input:checked'))box.click();
-      });
-      await check(() => $('read').disabled && !picked.size);
-      const safe = await page.evaluate(()=>Math.max(0,entries.findIndex(t=>t.scene!=='work')));
-      await page.locator('.choice input').nth(safe).check();
+      await page.locator('.receipt').waitFor();
+      await check(() => pos === last && last===book.chapters.length+1 && !modal.open && !printURL &&
+        !book.chapters.some(t=>t.persona) && !document.querySelector('#customize,.choice,input[type=checkbox],.poster-paper') &&
+        (!!props.portrait===!!book.epithet) && printFacts().length===3 &&
+        document.querySelector('.receipt').getAttribute('aria-label')===printDescription(printFacts()) &&
+        $('read').textContent==='保存分享海报');
+      await page.waitForFunction(()=>getComputedStyle(document.querySelector('.buttons')).opacity==='1' &&
+        getComputedStyle(document.querySelector('.buttons')).visibility==='visible' &&
+        document.querySelector('.receipt').getBoundingClientRect().top < document.querySelector('.feed').getBoundingClientRect().bottom-50);
+      step = '进纸、退纸与固定按钮';
+      const initial = await page.locator('.receipt').boundingBox();
+      const cta = await page.locator('#read').boundingBox();
+      const lip = await page.locator('.feed').evaluate(node=>node.getBoundingClientRect().bottom);
+      assert((lip-initial.y)/initial.height > .45 && (lip-initial.y)/initial.height < .65);
+      if(mobile) await press('.feed-guide');
+      else {
+        await page.mouse.move(viewport.width*.73,viewport.height*.45);
+        await page.mouse.wheel(0,1600);
+      }
+      await page.waitForFunction(y=>Math.abs(document.querySelector('.receipt').getBoundingClientRect().bottom-y)<1,lip);
+      assert.deepEqual(await page.locator('#read').boundingBox(),cta);
+      await page.keyboard.press('ArrowUp');
+      await page.waitForFunction(y=>document.querySelector('.receipt').getBoundingClientRect().bottom>y+10,lip);
+      step = '分享弹窗与单据内容';
       await press('#read');
-      await page.locator('#prop img').waitFor();
-      await check(() => pos===last && picked.size===1 && $('read').textContent==='保存长图');
-      await press('#customize .restore');
-      await check(() => pos===last-1 && document.querySelectorAll('.choice input:checked').length===1);
-      await page.evaluate(()=>{if(recommended.length)$('customize').querySelector('.restore').click()});
+      await page.locator('.poster-paper img').waitFor();
+      await check(()=>modal.open && $('sheet').querySelector('img').src===printURL &&
+        $('sheet').querySelector('img').alt===document.querySelector('.receipt').getAttribute('aria-label') &&
+        (!book.epithet || [book.epithet.zh,book.epithet.en].every(text=>$('sheet').querySelector('img').alt.includes(text))) &&
+        document.querySelector('.copy-png').textContent==='复制图片');
+      await press('.poster-paper');
+      await check(()=>document.querySelector('.poster-paper').getAttribute('aria-pressed')==='true');
+      await press('#close');
+      await press('#prev');
+      await check(()=>pos===last-1);
       await press('#read');
-      await page.locator('#prop img').waitFor();
+      await check(()=>pos===last && !modal.open);
     } else if (mobile) {
       step = '静音翻阅、手动翻页和目录';
       await page.tap('#read');
@@ -214,15 +234,15 @@ async function verify(browser, html, mobile) {
       step = '海报保存';
       if (!compact) await page.keyboard.press('End');
       await check(() => pos === last);
-      if (!compact) await click('#poster');
-      const [file] = await Promise.all([page.waitForEvent('download'), click(compact ? '#read' : '#sheet a[download]')]);
-      if (compact) assert(file.suggestedFilename().endsWith('年度长图.png'));
+      await click(compact ? '#read' : '#poster');
+      const [file] = await Promise.all([page.waitForEvent('download'), click('#sheet a[download]')]);
+      if (compact) assert(file.suggestedFilename().endsWith('年度打印单.png'));
       const png = fs.readFileSync(await file.path());
       assert(png.length > 100 && png.subarray(0,8).toString('hex') === '89504e470d0a1a0a');
       await file.delete();
       step = '海报右下角的年鉴二维码';
       await check(async () => {
-        const img = document.querySelector(typeof readerMode !== 'undefined' && readerMode ? '#prop img' : '#sheet img');
+        const img = document.querySelector('#sheet img');
         await img.decode();
         const canvas = document.createElement('canvas');
         canvas.width = img.naturalWidth;
@@ -232,26 +252,19 @@ async function verify(browser, html, mobile) {
         const large = typeof readerMode !== 'undefined' && readerMode;
         ctx.drawImage(img, 0, 0);
         const ref = document.createElement('canvas');
-        ref.width=large?1200:canvas.width;ref.height=large?490:canvas.height;
-        drawCourseQR(ref.getContext('2d'), ink, red, false, large);
-        const scale=canvas.width/ref.width;
-        const unit=large?9:8, x=ref.width-(large?102:107)-37*unit, y=ref.height-81-37*unit;
-        if (scale===1) {
-          const size=37*unit;
-          const expected=ref.getContext('2d').getImageData(x,y,size,size).data;
-          const exported=ctx.getImageData(x,canvas.height-ref.height+y,size,size).data;
-          return expected[3]===255 && expected.some(v=>v<64) && exported.every((v,i)=>v===expected[i]);
+        ref.width=canvas.width;ref.height=canvas.height;
+        const reference=ref.getContext('2d');
+        if(large){
+          if(canvas.width!==1200 || canvas.height!==(book.epithet?2775:2500))return false;
+          reference.translate(200,canvas.height-520);reference.scale(2/3,2/3);reference.translate(0,-canvas.height);
         }
-        // Resampling changes edge pixels on scaled-down long images.
-        for(let i=0;i<37;i++)for(let j=0;j<37;j++){
-          const u=x+(i+.5)*unit,v=y+(j+.5)*unit;
-          const dark=ref.getContext('2d').getImageData(u,v,1,1).data[0]<128;
-          const px=ctx.getImageData(u*scale,canvas.height-(ref.height-v)*scale,1,1).data;
-          if(px[3]!==255 || (px[0]<128)!==dark)return false;
-        }
-        return true;
+        drawCourseQR(reference, ink, red, false, large);
+        const size=37*(large?6:8), x=large?710:ref.width-107-size, y=large?ref.height-796:ref.height-81-size;
+        const expected=reference.getImageData(x,y,size,size).data;
+        const exported=ctx.getImageData(x,y,size,size).data;
+        return expected[3]===255 && expected.some(v=>v<64) && exported.every((v,i)=>v===expected[i]);
       });
-      if (!compact) await click('#close');
+      await click('#close');
       step = '从头重播';
       await click(compact ? '#go' : '#next');
       await check(() => pos === 0 && (typeof readerMode !== 'undefined' && readerMode ? !auto : running && auto));

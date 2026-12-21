@@ -117,7 +117,7 @@ def main():
              f"跨 {c['value']} 天，活跃 {c['activeDays']} 天。", session_facts(c["refs"][0]) + session_facts(c["refs"][-1], 2))
     if "streak" in cards:
         c = cards["streak"]
-        page("streak", "最长连续", f"你连着 {c['value']} 天\n没有停下", f"{c['value']} 天",
+        page("streak", "最长连续使用 AI 天数", f"你连着 {c['value']} 天\n没有停下", f"{c['value']} 天",
              f"{day(c['start'])}到{day(c['end'])}，每天都有对话。", f"{c['start']} 到 {c['end']}。",
              [(c["start"], "连续的第一天。"), (c["end"], "连续的最后一天。")])
     if "longestSession" in cards:
@@ -168,9 +168,9 @@ def main():
         crew = team["agents"]
         names = "、".join(x["name"] for x in crew)
         chapters.append({
-            "section": "我和几位助手", "art": "agents", "mood": "drive",
-            "title": f"{len(crew)} 位助手，\n各有各的活儿"[:54],
-            "body": (f"{names}都在用。{team['activeDays']} 个活跃日里，有 {team['sharedDays']} 天不止一位在线。"
+            "section": "不同 AI 的分工", "art": "agents", "mood": "drive",
+            "title": f"{len(crew)} 款 AI，\n各有各的活儿"[:54],
+            "body": (f"{names}都在用。{team['activeDays']} 个活跃日里，有 {team['sharedDays']} 天你用过不止一款 AI。"
                      + "".join(f"{x['name']} 接了 {pct(x['share'])}。" for x in crew))[:240],
             "items": [{"name": x["name"][:32], "value": pct(x["share"]),
                        "detail": (f"{x['messages']:,} 条、{x['sessions']} 场对话、{x['activeDays']} 个活跃日。"
