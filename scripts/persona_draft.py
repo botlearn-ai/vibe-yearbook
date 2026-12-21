@@ -107,7 +107,7 @@ def main():
              f"你对 {c['runtime']} 说的第一句" + (f"：{q}" if q else "。"), session_facts(c["refs"][0]), q)
     if "comeback" in cards:
         c = cards["comeback"]
-        page("comeback", "放下又捡起来", f"隔了 {c['value']} 天，\n你回到了「{label(c['project'])}」", f"{c['value']} 天",
+        page("comeback", "隔最久又回来做的事", f"隔了 {c['value']} 天，\n你回到了「{label(c['project'])}」", f"{c['value']} 天",
              f"{day(c['paused'])}之后，「{label(c['project'])}」放了 {c['value']} 天，{day(c['resumed'])}你又回来了。",
              f"{c['paused']} 到 {c['resumed']} 之间没有碰它。", session_facts(c["refs"][0]))
     if "longestProject" in cards:
@@ -117,7 +117,7 @@ def main():
              f"跨 {c['value']} 天，活跃 {c['activeDays']} 天。", session_facts(c["refs"][0]) + session_facts(c["refs"][-1], 2))
     if "streak" in cards:
         c = cards["streak"]
-        page("streak", "最长连续使用 AI 天数", f"你连着 {c['value']} 天\n没有停下", f"{c['value']} 天",
+        page("streak", "连续使用 AI 最久", f"你连着 {c['value']} 天\n没有停下", f"{c['value']} 天",
              f"{day(c['start'])}到{day(c['end'])}，每天都有对话。", f"{c['start']} 到 {c['end']}。",
              [(c["start"], "连续的第一天。"), (c["end"], "连续的最后一天。")])
     if "longestSession" in cards:
@@ -127,16 +127,16 @@ def main():
              f"和 {c['runtime']} 来回 {c['value']} 轮，{span}。", f"{c['value']} 轮，{span}。", session_facts(c["refs"][0]))
     if "busiestDay" in cards:
         c = cards["busiestDay"]
-        page("busiestDay", "最投入的一天", f"{day(c['date'])}，\n你发了 {c['value']} 条", f"{c['value']} 条",
+        page("busiestDay", "消息最多的一天", f"{day(c['date'])}，\n你发了 {c['value']} 条", f"{c['value']} 条",
              f"{day(c['date'])}是你这一年发消息最多的一天。", f"{c['date']} 共 {c['value']} 条。", session_facts(c["refs"][0]))
     if "latest" in cards:
         c = cards["latest"]
-        page("latest", "最晚的一次", f"凌晨 {c['value']}，\n你还在做", c["value"],
+        page("latest", "最晚的一条消息", f"凌晨 {c['value']}，\n你还在做", c["value"],
              f"{day(c['date'])}凌晨 {c['value']}，是你这一年最晚的一条消息。", f"{c['date']} {c['value']}。",
              session_facts(c["refs"][0]))
     if "peakHour" in cards:
         c = cards["peakHour"]
-        page("peakHour", "灵感时段", f"{c['value']}，\n是你最常开口的时候", c["value"],
+        page("peakHour", "最常开口的时段", f"{c['value']}，\n是你最常开口的时候", c["value"],
              f"一天里你在 {c['value']} 这一小时发得最多，全年 {c['messages']} 条。", f"全年 {c['messages']} 条。", [])
 
     # Most repeated short whole messages, stated outright.
@@ -187,7 +187,7 @@ def main():
     if "stubborn" in cards:
         c = cards["stubborn"]
         r = row(c["refs"][0])
-        page("stubborn", "死磕指数", f"{c['value']} 场对话，\n你没让问题糊弄过去", f"{c['value']} 场",
+        page("stubborn", "让助手反复修改", f"{c['value']} 场对话，\n你没让问题糊弄过去", f"{c['value']} 场",
              "不对就说不对，一直改到对为止。", f"{c['value']} 场对话里出现了「不对、重来、再改」这类话。",
              [(r["ts"][:10], "第一次在对话里说「不对、重来」这类话。")] if r else [], clean(r and r["text"], 60))
 

@@ -24,7 +24,7 @@ FLAGS = {
 
 # What the message asks for. Only used to tell one assistant's work from another's.
 WORK = {
-    "pr": ("提 PR 和合并", re.compile(r"(?<![a-z])pr(?![a-z])|pull request|合并|合进|\bmerge\b", re.I)),
+    "pr": ("提交和合并代码", re.compile(r"(?<![a-z])pr(?![a-z])|pull request|合并|合进|\bmerge\b", re.I)),
     "preview": ("看预览", re.compile(r"预览|preview", re.I)),
     "doc": ("读写文档", re.compile(r"文档|飞书|wiki|\bdocs?\b", re.I)),
     "design": ("做图和设计", re.compile(r"配图|做图|头图|海报|插画|设计稿|版式|figma", re.I)),

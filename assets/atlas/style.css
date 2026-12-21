@@ -277,6 +277,8 @@ dialog::backdrop{background:#12123780;backdrop-filter:blur(6px)}
 [data-kind=epithet] :is(#mute,#prev){background:#ffffff28}
 [data-kind=epithet] #read{background:#ffde76}
 [data-kind=epithet] #body{line-height:1.6}
+[data-kind=epithet] #title .name{display:inline-block;margin-top:.12em;font-size:1.55em;line-height:1.1;font-weight:1000;color:#ffde76;rotate:-2deg;transform-origin:left;text-shadow:.045em .06em 0 #0c1647}
+@media (max-width:700px){[data-kind=epithet] #title .name{font-size:1.28em;margin-top:.04em}[data-kind=epithet] #body{line-height:1.5}}
 [data-kind=epithet] #body .mark{color:#ffde76;font-weight:950;font-size:1.14em;padding:0 .04em}
 [data-kind=epithet] main::before{content:"";position:fixed;inset:0;z-index:-2;background:radial-gradient(ellipse 70% 32% at 55% 100%,#ca92d7ab,transparent)}
 [data-kind=epithet] #scene:has(.panorama){mask-image:linear-gradient(90deg,transparent 42%,#000 56%),linear-gradient(transparent 87%,#000 99%)}
