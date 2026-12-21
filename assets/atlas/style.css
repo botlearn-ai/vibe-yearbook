@@ -407,10 +407,8 @@ dialog::backdrop{background:#12123780;backdrop-filter:blur(6px)}
 dialog:has(.share-panel){width:min(95vw,520px);padding:0 18px;max-height:96dvh}
 dialog:has(.share-panel) .bar{padding:12px 0;border:0}
 .share-panel{text-align:center}
-.share-tabs,.share-actions{display:flex;justify-content:center;align-items:center;gap:10px}
-.share-tabs button{font-size:14px;padding:.5em 1.08em;border-radius:2em;background:#ebe7e1}
-.share-tabs [aria-pressed=true]{background:#17295b;color:#fff}
-#sheet .share-print{width:min(100%,max(170px,calc((94dvh - 225px) * 5 / 7)));border-radius:12px;margin:12px auto;box-shadow:0 5px 18px #1c135520}
+.share-actions{display:flex;justify-content:center;align-items:center;gap:10px}
+#sheet .share-print{width:min(100%,max(170px,calc((94dvh - 185px) * 5 / 7)));border-radius:12px;margin:12px auto;box-shadow:0 5px 18px #1c135520}
 #sheet .share-actions .btn{margin:0;min-width:8em;padding:.76em 1.15em;font-size:16px}
 #sheet .share-actions button{background:#ffdb69;color:#182454}
 #sheet .share-panel .sub{font-size:13px;margin:.6em 0 1em}

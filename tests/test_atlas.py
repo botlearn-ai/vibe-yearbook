@@ -27,6 +27,8 @@ class AtlasTests(unittest.TestCase):
         self.assertIn('role="progressbar"', html)
         self.assertIn("function atlasPoster", html)
         self.assertIn("保存分享海报", html)
+        self.assertNotIn("share-tabs", html)
+        self.assertNotIn("称号海报", html)
         self.assertEqual(html.count("function drawCourseQR("), 1)
         for key in ("auto", "menu", "stats", "poster"):
             self.assertNotIn(f'id="{key}"', html)

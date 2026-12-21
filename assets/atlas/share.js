@@ -48,63 +48,47 @@ async function atlasPoster(){
   sheet('分享年度海报');
   const persona=book.chapters.find(c=>c.persona)?.persona;
   const name=book.displayName||book.owner?.name||'';
-  const choices=persona&&book.epithet?['人格海报','称号海报']:[book.epithet?'称号海报':persona?'人格海报':'年度海报'];
+  const label=persona?'人格海报':'年度海报';
   const panel=add('div','','share-panel');
-  const tabs=element('div','share-tabs'),preview=element('img','share-print');
+  const preview=element('img','share-print');
   const actions=element('div','share-actions'),save=element('a','btn','保存图片'),send=element('button','btn','分享图片');
   const hint=element('p','sub');
   hint.setAttribute('role','status');
   actions.append(save,send);
-  if(choices.length>1)panel.append(tabs);
   panel.append(preview,actions,hint);
-  let version=0;
-  async function render(label){
-    const current=++version;
-    for(const tab of tabs.children)tab.setAttribute('aria-pressed',String(tab.textContent===label));
-    actions.hidden=preview.hidden=send.hidden=true;
-    hint.textContent='正在生成海报…';
-    const active=()=>current===version&&modal.open&&panel.isConnected;
-    try{
-      const canvas=document.createElement('canvas');
-      canvas.width=1200;canvas.height=1680;
-      const ctx=canvas.getContext('2d');
-      const night=label==='称号海报';
-      if(night){
-        ctx.fillStyle=pap;ctx.fillRect(0,0,1200,1680);
-        nightPoster(ctx,await portrait(),{...book.owner,name});
-      }else await drawAtlasCard(ctx,persona,name);
-      if(!active())return;
-      drawCourseQR(ctx,ink,red,false,true);
-      const png=canvas.toDataURL('image/png');
-      preview.alt=s.year+' '+label+' · '+(night?book.epithet.zh:persona?.name||book.title)+'，含 BotLearn 课程二维码';
-      preview.src=png;
-      await preview.decode();
-      if(!active())return;
-      save.href=png;
-      save.download='botlearn-'+s.year+'-'+label+'.png';
-      actions.hidden=preview.hidden=false;
-      hint.textContent=matchMedia('(pointer:coarse)').matches?'也可以长按海报保存到相册。':'分享前请确认海报上的个人信息。';
-      // Prepare a single PNG before the click so the system share dialog keeps user activation.
-      if(navigator.share&&navigator.canShare&&window.File){
-        canvas.toBlob(blob=>{
-          if(!blob||!active())return;
-          const data={files:[new File([blob],save.download,{type:'image/png'})]};
-          if(!navigator.canShare(data))return;
-          send.hidden=false;
-          send.onclick=async()=>{
-            try{await navigator.share(data)}
-            catch(err){if(active()&&err.name!=='AbortError')hint.textContent='分享未完成，可以先保存图片。'}
-          };
-        },'image/png');
-      }
-    }catch{
-      if(active())hint.textContent='海报生成失败，请重新打开试试。';
+  const active=()=>modal.open&&panel.isConnected;
+  actions.hidden=preview.hidden=send.hidden=true;
+  hint.textContent='正在生成海报…';
+  try{
+    const canvas=document.createElement('canvas');
+    canvas.width=1200;canvas.height=1680;
+    const ctx=canvas.getContext('2d');
+    await drawAtlasCard(ctx,persona,name);
+    if(!active())return;
+    drawCourseQR(ctx,ink,red,false,true);
+    const png=canvas.toDataURL('image/png');
+    preview.alt=s.year+' '+label+' · '+(persona?.name||book.title)+'，含 BotLearn 课程二维码';
+    preview.src=png;
+    await preview.decode();
+    if(!active())return;
+    save.href=png;
+    save.download='botlearn-'+s.year+'-'+label+'.png';
+    actions.hidden=preview.hidden=false;
+    hint.textContent=matchMedia('(pointer:coarse)').matches?'也可以长按海报保存到相册。':'分享前请确认海报上的个人信息。';
+    // Prepare a single PNG before the click so the system share dialog keeps user activation.
+    if(navigator.share&&navigator.canShare&&window.File){
+      canvas.toBlob(blob=>{
+        if(!blob||!active())return;
+        const data={files:[new File([blob],save.download,{type:'image/png'})]};
+        if(!navigator.canShare(data))return;
+        send.hidden=false;
+        send.onclick=async()=>{
+          try{await navigator.share(data)}
+          catch(err){if(active()&&err.name!=='AbortError')hint.textContent='分享未完成，可以先保存图片。'}
+        };
+      },'image/png');
     }
+  }catch{
+    if(active())hint.textContent='海报生成失败，请重新打开试试。';
   }
-  for(const label of choices){
-    const tab=element('button','',label);
-    tab.onclick=()=>render(label);
-    tabs.append(tab);
-  }
-  await render(choices[0]);
 }

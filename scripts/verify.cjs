@@ -200,35 +200,36 @@ async function verify(browser, html, mobile) {
       if (!compact) await page.keyboard.press('End');
       await check(() => pos === last);
       await click(compact ? '#read' : '#poster');
-      const variants = compact ? await page.locator('.share-tabs button').count() : 0;
-      if (compact) assert.equal(variants, await page.evaluate(() => book.epithet && list.some(t => t.persona) ? 2 : 0));
-      for (let i = 0; i < Math.max(1, variants); i++) {
-        if (i) await page.locator('.share-tabs button').nth(i).click();
-        const [file] = await Promise.all([page.waitForEvent('download'), click('#sheet a[download]')]);
-        const png = fs.readFileSync(await file.path());
-        assert(png.length > 100 && png.subarray(0,8).toString('hex') === '89504e470d0a1a0a');
-        await file.delete();
-        step = '海报右下角的年鉴二维码';
-        await check(async () => {
-          const img = document.querySelector('#sheet img');
-          await img.decode();
-          const canvas = document.createElement('canvas');
-          canvas.width = img.naturalWidth;
-          canvas.height = img.naturalHeight;
-          const ctx = canvas.getContext('2d');
-          // Compare the complete QR including the four-module white margin.
-          const large = typeof readerMode !== 'undefined' && readerMode;
-          const size = large ? 333 : 296;
-          const pixels = () => ctx.getImageData(canvas.width-(large ? 102 : 107)-size, canvas.height-81-size, size, size).data;
-          ctx.drawImage(img, 0, 0);
-          const exported = pixels();
-          ctx.clearRect(0, 0, canvas.width, canvas.height);
-          drawCourseQR(ctx, ink, red, false, large);
-          const expected = pixels();
-          return expected[3] === 255 && expected.some(x => x < 64)
-            && exported.every((v,i) => v === expected[i]);
-        });
+      if (compact) await check(() => !document.querySelector('.share-tabs') &&
+        document.querySelectorAll('.share-panel img').length === 1);
+      const [file] = await Promise.all([page.waitForEvent('download'), click('#sheet a[download]')]);
+      if (compact) {
+        const label = await page.evaluate(() => list.some(t => t.persona) ? '人格海报' : '年度海报');
+        assert(file.suggestedFilename().endsWith(label + '.png'));
       }
+      const png = fs.readFileSync(await file.path());
+      assert(png.length > 100 && png.subarray(0,8).toString('hex') === '89504e470d0a1a0a');
+      await file.delete();
+      step = '海报右下角的年鉴二维码';
+      await check(async () => {
+        const img = document.querySelector('#sheet img');
+        await img.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = img.naturalWidth;
+        canvas.height = img.naturalHeight;
+        const ctx = canvas.getContext('2d');
+        // Compare the complete QR including the four-module white margin.
+        const large = typeof readerMode !== 'undefined' && readerMode;
+        const size = large ? 333 : 296;
+        const pixels = () => ctx.getImageData(canvas.width-(large ? 102 : 107)-size, canvas.height-81-size, size, size).data;
+        ctx.drawImage(img, 0, 0);
+        const exported = pixels();
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        drawCourseQR(ctx, ink, red, false, large);
+        const expected = pixels();
+        return expected[3] === 255 && expected.some(x => x < 64)
+          && exported.every((v,i) => v === expected[i]);
+      });
       await click('#close');
       step = '从头重播';
       await click(compact ? '#go' : '#next');
