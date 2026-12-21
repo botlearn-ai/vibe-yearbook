@@ -175,11 +175,23 @@ def validate_story(story, year):
         p = {"title": field(c, "title", 54), "body": field(c, "body", 240),
              "quote": field(c, "quote", 80, True), "note": field(c, "note", 240, True),
              "section": field(c, "section", 64, True), "art": field(c, "art", 64, True)}
+        if "headline" in c:
+            p["headline"] = field(c, "headline", 16)
+            require(len(p["headline"].splitlines()) == 1, "headline 请写成单行")
         if "shareText" in c:
             p["shareText"] = field(c, "shareText", 72)
         if "shareDefault" in c:
             require(type(c["shareDefault"]) is bool, "shareDefault 需要布尔值")
             p["shareDefault"] = c["shareDefault"]
+        if "shareCounts" in c:
+            counts = c["shareCounts"]
+            require(p.get("shareDefault") is True, "分享数据需要显式设置 shareDefault 为 true")
+            require(isinstance(counts, dict) and counts and counts.keys() <= {"checkIn", "spacing", "multiToolDays"},
+                    "shareCounts 只支持已定义的小票数据")
+            for key, count in counts.items():
+                require(type(count) is int and 0 < count <= (366 if key == "multiToolDays" else 9999999),
+                        "shareCounts 需要有效的正整数")
+            p["shareCounts"] = dict(counts)
         if "bars" in c:
             require(type(c["bars"]) is int and 2 <= c["bars"] <= 12, "bars 应为 2 至 12 的整数")
             p["bars"] = c["bars"]
@@ -353,14 +365,16 @@ def select_template(story, theme=None, custom=None):
 
 # Decide once, before bundling, so an offline report carries only its own props.
 ATLAS_PROPS = frozenset(("calendar", "daily", "clock", "revise", "launch", "project", "thanks"))
+ATLAS_BOARDS = {"agents": "clip", "assistant": "stats", "growth": "book",
+                "promises": "note", "moments": "note"}
 ATLAS_BACKDROPS = {"work": "sky", "launch": "sky", "phrase": "voice", "talk": "d2", "night": "d3", "epithet": "slate"}
 ATLAS_SCENES = (
     ("连续", "calendar"),
     ("最长的项目|陪你最久|捡起来|又回来做", "project"),
-    ("灵感|活跃时段|开口的时段", "clock"),
+    ("灵感|活跃时段|开口的时段|对话时刻", "clock"),
     ("最晚|夜里|凌晨|深夜", "night"),
     ("最多的话|口头禅", "phrase"),
-    ("最长的一场|最长对话", "talk"),
+    ("最长的一场|最长对话|打招呼|开场白|说完这句话以后", "talk"),
     ("长对话|超过 50 轮", "threads"),
     ("谢谢|礼貌", "thanks"),
     ("第一句", "launch"),
@@ -375,6 +389,9 @@ def atlas_scene(chapter, index, first_work):
         return "work"
     if chapter["art"] in ("growth", "promises", "epithet", "agents"):
         return chapter["art"]
+    if chapter["art"] == "records" and chapter.get("items") and all(
+            re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", item["name"]) for item in chapter["items"]):
+        return "moments"
     first = (chapter.get("items") or [{}])[0]
     if chapter["art"] in ("stat", "records") and (
             chapter["section"] in KNOWN or "爱用" in chapter["section"] and first.get("name") in KNOWN):
@@ -431,6 +448,10 @@ def atlas_template(template, first_work, scenes, epithet=None):
 
     for name in ("style.css", "cover.css", "cover.js", "pages.js", "share.js"):
         template = template.replace("__ATLAS_" + name + "__", (root / name).read_text(encoding="utf-8"))
+    template = template.replace("__ATLAS_BRAND__", uri((root / "botlearn.png").read_bytes(), "png"))
+    # The receipt also needs tool logos when no comparison chapter was selected.
+    tools = (root / "tools.svg").read_text(encoding="utf-8")
+    template = template.replace("__ATLAS_TOOLS__", tools)
     for scene, pair in (("talk", ("d2", "m2")), ("night", ("d3", "m3"))):
         if scene not in scenes:
             for name in pair:
@@ -445,6 +466,8 @@ def atlas_template(template, first_work, scenes, epithet=None):
         scenes = scenes | {"thanks"}
     props = {key: uri((root / (key + ".webp")).read_bytes(), "webp")
              for key in sorted(ATLAS_PROPS.intersection(scenes))}
+    for name in sorted({ATLAS_BOARDS[scene] for scene in scenes if scene in ATLAS_BOARDS}):
+        props["board-" + name] = uri((root / ("board-" + name + ".webp")).read_bytes(), "webp")
     if epithet:
         portrait = root / (atlas_portrait(epithet) + ".webp")
         props["portrait"] = uri(portrait.read_bytes(), "webp")
@@ -471,6 +494,8 @@ def assemble(path, stats, story, music=None, first_work=None):
         require(content, "请至少提供一段非人格章节的年报正文")
         chapters = [dict(c, scene=atlas_scene(c, i, first_work)) for i, c in enumerate(content)]
         for chapter in chapters:
+            if chapter["scene"] in ATLAS_BOARDS:
+                chapter["board"] = ATLAS_BOARDS[chapter["scene"]]
             if chapter["scene"] in ATLAS_BACKDROPS:
                 chapter["backdrop"] = ATLAS_BACKDROPS[chapter["scene"]]
         story = dict(story, chapters=chapters)

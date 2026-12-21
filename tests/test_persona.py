@@ -35,6 +35,34 @@ class PersonaTests(unittest.TestCase):
                        check=True, capture_output=True)
         return json.loads((root / "out/persona.json").read_text(encoding="utf-8"))
 
+    def test_discoveries_count_openers_and_followups_in_the_same_session(self):
+        rows = history(days=3, per_session=2, text="收尾了")
+        for i, minute in enumerate((1, 10, 11)):
+            rows[i*2+1].update(text="换一个问题", ts=f"2025-03-0{i+1}T09:{minute:02}:00+08:00")
+        # An unrelated message in another session must not count as a reply.
+        rows.append(dict(rows[4], session="other", ts="2025-03-03T09:01:00+08:00", text="另一件事"))
+        leads = self.run_analyze(rows + [rows[0]])["discoveries"]
+        by_kind = {x["kind"]: x for x in leads}
+        self.assertEqual(by_kind["opener"]["messages"], 3)
+        self.assertEqual(by_kind["followup"]["followedWithin10m"], 2)
+        self.assertEqual(by_kind["followup"]["examples"], [["F1:L1","F1:L2"],["F1:L3","F1:L4"]])
+        self.assertNotIn("收尾了", json.dumps(leads, ensure_ascii=False))
+
+    def test_closing_clauses_need_varied_messages_and_never_export_text(self):
+        rows = history(days=4, per_session=1, text="先把图改一下，等我点头。")
+        self.assertFalse(any(x["kind"] == "ending" for x in self.run_analyze(rows)["discoveries"]))
+        for i, row in enumerate(rows):
+            row["text"] = f"本周的设计稿版本{i}，等我点头。"
+        leads = self.run_analyze(rows)["discoveries"]
+        ending = next(x for x in leads if x["kind"] == "ending")
+        self.assertEqual((ending["days"], ending["messages"]), (4, 4))
+        self.assertNotIn("等我点头", json.dumps(leads, ensure_ascii=False))
+
+    def test_thanks_messages_and_occurrences_are_different(self):
+        data = self.run_analyze(history(days=2, per_session=1, text="谢谢，辛苦了"))
+        thanks = next(x for x in data["records"] if x["key"] == "thanks")
+        self.assertEqual((thanks["value"], thanks["messages"]), (4, 2))
+
     def test_size_counts_chinese_characters_and_english_words(self):
         self.assertEqual(persona.size("把书号当文本 keep leading zeros"), 9)
         self.assertTrue(persona.GO.match("继续。"))

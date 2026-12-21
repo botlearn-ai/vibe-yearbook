@@ -60,12 +60,12 @@ function bindAtlasControls(){
     }
   });
   document.addEventListener('visibilitychange',()=>{
-    if(!document.hidden&&!muted&&!modal.open)play();
+    if(audio&&!document.hidden&&!muted&&!modal.open)play();
   });
 }
 const props=__ATLAS_PROPS__,plates=__ATLAS_PLATES__;
 // Put dynamic type in the same coordinate system as the painted scene.
-function backdrop(t){
+function backdrop(t,quote){
   const scene=$('scene');
   scene.replaceChildren();
   if(!plates[t.backdrop]||['talk','night'].includes(t.scene))return;
@@ -81,10 +81,10 @@ function backdrop(t){
     const {zh,en}=book.epithet, label=element('div','slate');
     label.append(element('b','',zh),element('em',en.length>24?'long':'',en));
     stage.append(label);
-  }else if(t.backdrop==='voice' && t.quote && t.quote.length<=24){
-    const bubble=element('div','speech',t.quote);
-    if(t.quote.length>4)bubble.classList.add('wordy');
-    if(t.quote.length>12)bubble.classList.add('long');
+  }else if(t.backdrop==='voice' && quote && quote.length<=24){
+    const bubble=element('div','speech',quote);
+    if(quote.length>4)bubble.classList.add('wordy');
+    if(quote.length>12)bubble.classList.add('long');
     stage.append(bubble);
   }
   scene.append(stage);
@@ -96,6 +96,31 @@ function element(tag,cls,text){
 }
 function mascot(){
   const img=element('img','mascot');img.src='__ART_d4__';img.alt='';return img;
+}
+function toolSymbol(name){
+  return $('tool-'+name.toLowerCase().replace(/[\s_-]/g,''));
+}
+function toolLabel(name,cls=''){
+  const label=element('b',cls,name);
+  const id=toolSymbol(name)?.id;
+  const ns='http://www.w3.org/2000/svg';
+  const icon=document.createElementNS(ns,'svg'),use=document.createElementNS(ns,'use');
+  icon.setAttribute('class','tool-icon');
+  icon.setAttribute('aria-hidden','true');
+  use.setAttribute('href',id?'#'+id:'#tool-other');
+  icon.append(use);
+  label.prepend(icon);
+  return label;
+}
+function closingSummary(text){
+  // Keep the original line breaks on phones. Pair short facts on wide screens.
+  const parts=[];
+  text.split('\n').forEach((line,i)=>{
+    if(i)parts.push(element('span',i%2?'soft-break':'paragraph-break','\n'));
+    parts.push(...line.split(/(\d[\d,.:]*%?(?!\d|\s*[月日年])|「[^」]{1,12}」)/)
+      .map((part,j)=>j%2?element('strong','mark',part):part));
+  });
+  $('body').replaceChildren(...parts);
 }
 function atlasPage(t,n){
   const kind=n?(t.scene||"first"):"cover",prop=$('prop'),v=t.art==='stat'||kind==='assistant'?t.items[0].value:'';
@@ -114,24 +139,32 @@ function atlasPage(t,n){
     window.dispatchEvent(new Event('atlas-return'));
   }else if($('read').parentElement!==buttons)buttons.insertBefore($('read'),$('go'));
   $('part').textContent=t.section;
-  const caption=kind==='epithet'?book.epithet.zh+' · '+book.epithet.en:kind==='phrase'&&t.quote?.length<=24?t.quote:'';
+  const quote=t.quote===t.headline?'':t.quote;
+  const caption=kind==='epithet'?book.epithet.zh+' · '+book.epithet.en:kind==='phrase'&&quote?.length<=24?quote:'';
   if(caption){
     prop.setAttribute('role','img');prop.setAttribute('aria-label',caption);
   }else{
     prop.removeAttribute('role');prop.removeAttribute('aria-label');
   }
   $('tag').textContent=pad(n);
-  $('metric').textContent=v;
-  $('metric').hidden=!v;
-  $('metric').className=v.length>8?'compact':'';
+  // Keep the underlying value for the clock, charts and receipt.
+  const metric=$('metric'),headline=t.headline||v;
+  metric.textContent=headline;
+  metric.hidden=!headline;
+  metric.className=t.headline?'words':v.length>8?'compact':'';
+  metric.style.setProperty('--letters',Math.min(8,Array.from(headline).length)||1);
   // The closing summary reads as a list of facts: lift its figures and quoted words out of the paragraph.
   if(kind==='epithet'&&t.title.includes(book.epithet.zh)){
     const [lead,rest]=t.title.split(book.epithet.zh);
     $('title').replaceChildren(lead,element('strong','name',book.epithet.zh),rest);
   }
-  if(kind==='epithet')$('body').replaceChildren(...t.body.split(/(\d[\d,.:]*%?(?!\d|\s*[月日年])|「[^」]{1,12}」)/).map((part,i)=>i%2?element('strong','mark',part):part));
-  $('pull').hidden=!t.quote||(kind==='phrase'&&t.quote.length<=24);
-  backdrop(t);
+  if(kind==='epithet')closingSummary(t.body);
+  else if(t.body.includes('\n\n')){
+    $('body').replaceChildren(...t.body.split(/(\n{2,})/).map((part,i)=>
+      i%2?element('span','paragraph-break',part):part));
+  }
+  $('pull').hidden=!quote||(kind==='phrase'&&quote.length<=24);
+  backdrop(t,quote);
   prop.replaceChildren();
   prop.scrollTop=0;
   $('app').classList.remove('dense');
@@ -142,7 +175,14 @@ function atlasPage(t,n){
     return;
   }
   const row=element('div','object');
-  prop.append(row);
+  const boardArt=props['board-'+t.board];
+  if(boardArt){
+    // Rotate the stationery and its live content together. Only the writing area scrolls.
+    const board=element('div','board'),paper=element('img','board-art');
+    paper.alt='';paper.src=boardArt;
+    board.append(paper,row);
+    prop.append(board);
+  }else prop.append(row);
   if(props[kind]){
     const image=element('img','prop-image');
     image.alt='';image.src=props[kind];
@@ -157,7 +197,7 @@ function atlasPage(t,n){
       const line=element('div','share-line'),fill=element('i','');
       const pct=parseFloat(item.value);
       fill.style.setProperty('--pct',(Number.isFinite(pct)?clamp(pct,0,100):0)+'%');
-      line.append(element('b','',item.name),element('strong','',item.value),fill);
+      line.append(toolLabel(item.name),element('strong','',item.value),fill);
       row.append(line);
     }
   }else if(kind==='assistant'){
@@ -166,7 +206,7 @@ function atlasPage(t,n){
     const months=s.monthly[who]||[],max=Math.max(1,...months);
     row.classList.add('pass');
     row.classList.toggle('alternate',who==='Codex');
-    row.append(element('b','paper-title',who),element('strong','total',fmt(s.runtimes[who]||0)+' 条消息'));
+    row.append(toolLabel(who,'paper-title'),element('strong','total',fmt(s.runtimes[who]||0)+' 条消息'));
     if(months.length)row.append(element('span','high-month',(months.indexOf(max)+1)+' 月最多 · '+fmt(max)+' 条'));
     const chart=element('div','activity-chart');
     months.forEach((value,i)=>{
@@ -198,11 +238,18 @@ function atlasPage(t,n){
       }
       row.append(pair);
     }
+  }else if(kind==='moments'){
+    row.classList.add('memo','moments');
+    for(const item of t.items){
+      const line=element('div','moment');
+      line.append(element('time','',item.name),element('b','',item.value));
+      row.append(line);
+    }
   }else if(kind==='promises'){
     row.classList.add('memo');
     const envelope=element('img','envelope');
     envelope.alt='';envelope.src=props.thanks;
-    prop.append(envelope);
+    row.parentElement.append(envelope);
     row.append(element('b','paper-title',s.year+1+'  /  给自己的便签'));
     for(const plan of t.promises){
       const line=element('div','plan');

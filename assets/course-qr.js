@@ -1,6 +1,6 @@
 // Fixed QR for https://course.botlearn.com.cn/ (byte mode, version 3-Q).
 // Draw whole pixels, with four white modules of quiet space on every side.
-function drawCourseQR(ctx, ink, accent, fieldnotes = false, large = false) {
+function drawCourseQR(ctx, ink, accent, fieldnotes = false, receipt = null) {
   const rows = [
     '11111110111000100011001111111',
     '10000010001011011000101000001',
@@ -32,8 +32,10 @@ function drawCourseQR(ctx, ink, accent, fieldnotes = false, large = false) {
     '10000010100100001000101011010',
     '11111110011110000111011010100'
   ];
-  const unit = large ? 9 : 8, margin = 4, size = (rows.length + 2 * margin) * unit;
-  const x = ctx.canvas.width - (large ? 102 : 107) - size, y = ctx.canvas.height - 81 - size;
+  const unit = receipt ? 6 : 8, margin = 4, size = (rows.length + 2 * margin) * unit;
+  // On the receipt, align the edge of the sticker (including the shadow) to the column.
+  const x = receipt ? receipt.right - size - 14 : ctx.canvas.width - 107 - size;
+  const y = receipt ? receipt.centerY - size / 2 : ctx.canvas.height - 81 - size;
   const box = (x, y, w, h, r, fill, stroke, width) => {
     ctx.beginPath();
     if (ctx.roundRect) ctx.roundRect(x, y, w, h, r);
@@ -44,9 +46,14 @@ function drawCourseQR(ctx, ink, accent, fieldnotes = false, large = false) {
   ctx.save();
   ctx.translate(x,y);
   // A record sleeve sticker or a double rule like the botanical print.
-  if (!fieldnotes) box(-3,-2,size+24,size+24,32,ink);
-  box(-12,-12,size+24,size+24,fieldnotes?12:32,'#fff',ink,fieldnotes?3:6);
-  if (fieldnotes) box(-3,-3,size+6,size+6,6,null,ink,1.5);
+  if (receipt) {
+    box(-2,-1,size+16,size+16,21,ink);
+    box(-8,-8,size+16,size+16,21,'#fff',ink,4);
+  } else {
+    if (!fieldnotes) box(-3,-2,size+24,size+24,32,ink);
+    box(-12,-12,size+24,size+24,fieldnotes?12:32,'#fff',ink,fieldnotes?3:6);
+    if (fieldnotes) box(-3,-3,size+6,size+6,6,null,ink,1.5);
+  }
   // Keep the data and finder patterns square even inside the rounded sticker.
   const start = margin*unit;
   ctx.fillStyle = ink;
@@ -57,6 +64,8 @@ function drawCourseQR(ctx, ink, accent, fieldnotes = false, large = false) {
   });
   ctx.restore();
 
+  // The Atlas receipt places its own invitation on the same grid as the totals.
+  if (receipt) return;
   // Keep the invitation on the paper, outside the QR quiet zone.
   ctx.save();
   ctx.translate(96,ctx.canvas.height-213);

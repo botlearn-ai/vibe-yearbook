@@ -60,6 +60,8 @@
  .desk .underlay{mask-image:linear-gradient(transparent,#000 18%)}
 }
 .ticket-header{position:absolute;inset:5% 0 auto;height:10%;border-bottom:.14cqw dashed;padding-bottom:.48cqw;display:flex;align-items:center;justify-content:space-between;font-size:1.04cqw;line-height:1;font-weight:800;letter-spacing:.045em}
+.ticket-header b{font:700 1.09em/1 "Avenir Next",sans-serif;letter-spacing:-.025em}
+.ticket-header .brand-mark{height:1.38em;width:1.38em;vertical-align:-.32em}
 .illustration{position:absolute;top:17%;left:10%;width:80%}
 .illustration svg{display:block}
 .activity{display:flex;align-items:end;width:36%;height:90%;gap:.064cqw}

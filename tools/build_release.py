@@ -34,6 +34,7 @@ def inputs(root, revision):
     for line in files["SHA256SUMS"].decode().splitlines():
         match = re.fullmatch(
             r"([a-f0-9]{64})  ((?:assets/(?:atlas/)?[\w-]+\.(?:html|css|svg|js|webp)"
+            r"|assets/atlas/botlearn\.png"
             r"|assets/atlas/portraits/[\w-]+\.webp"
             r"|scripts/[\w-]+\.(?:py|cjs)))", line)
         if not match:
