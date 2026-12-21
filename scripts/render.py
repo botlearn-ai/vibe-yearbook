@@ -356,15 +356,15 @@ ATLAS_PROPS = frozenset(("calendar", "daily", "clock", "revise", "launch", "proj
 ATLAS_BACKDROPS = {"work": "sky", "launch": "sky", "phrase": "voice", "talk": "d2", "night": "d3", "epithet": "slate"}
 ATLAS_SCENES = (
     ("连续", "calendar"),
-    ("最长的项目|陪你最久|捡起来", "project"),
-    ("灵感|活跃时段", "clock"),
+    ("最长的项目|陪你最久|捡起来|又回来做", "project"),
+    ("灵感|活跃时段|开口的时段", "clock"),
     ("最晚|夜里|凌晨|深夜", "night"),
     ("最多的话|口头禅", "phrase"),
     ("最长的一场|最长对话", "talk"),
     ("长对话|超过 50 轮", "threads"),
     ("谢谢|礼貌", "thanks"),
     ("第一句", "launch"),
-    ("最投入|最忙的一天", "daily"),
+    ("最投入|最忙的一天|消息最多的一天", "daily"),
     ("同日切换|换着用|多助手", "switch"),
     ("死磕|反复修改", "revise"),
 )
@@ -375,7 +375,9 @@ def atlas_scene(chapter, index, first_work):
         return "work"
     if chapter["art"] in ("growth", "promises", "epithet", "agents"):
         return chapter["art"]
-    if chapter["art"] in ("stat", "records") and chapter["section"] in KNOWN:
+    first = (chapter.get("items") or [{}])[0]
+    if chapter["art"] in ("stat", "records") and (
+            chapter["section"] in KNOWN or "爱用" in chapter["section"] and first.get("name") in KNOWN):
         return "assistant"
     label = chapter["section"] + " " + (chapter.get("items") or [{}])[0].get("name", "")
     for pattern, scene in ATLAS_SCENES:
