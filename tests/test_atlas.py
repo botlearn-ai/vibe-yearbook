@@ -95,6 +95,8 @@ class AtlasTests(unittest.TestCase):
             self.assertEqual(html.count(base64.b64encode(data).decode()), 1)
         for art in ("stat", "records"):
             self.assertEqual(render.atlas_scene(dict(art=art, section="Codex"), 1, None), "assistant")
+            favourite = dict(art=art, section="年度爱用 Agent", items=[{"name": "Kimi CLI", "value": "Kimi CLI"}])
+            self.assertEqual(render.atlas_scene(favourite, 1, None), "assistant")
 
     def test_first_work_is_opt_in(self):
         story = render.validate_story(self.raw, self.stats["year"])

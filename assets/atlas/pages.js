@@ -109,6 +109,10 @@ function atlasPage(t,n){
   $('metric').hidden=!v;
   $('metric').className=v.length>8?'compact':'';
   // The closing summary reads as a list of facts: lift its figures and quoted words out of the paragraph.
+  if(kind==='epithet'&&t.title.includes(book.epithet.zh)){
+    const [lead,rest]=t.title.split(book.epithet.zh);
+    $('title').replaceChildren(lead,element('strong','name',book.epithet.zh),rest);
+  }
   if(kind==='epithet')$('body').replaceChildren(...t.body.split(/(\d[\d,.:]*%?(?!\d|\s*[月日年])|「[^」]{1,12}」)/).map((part,i)=>i%2?element('strong','mark',part):part));
   $('pull').hidden=!t.quote||(kind==='phrase'&&t.quote.length<=24);
   backdrop(t);
@@ -141,10 +145,12 @@ function atlasPage(t,n){
       row.append(line);
     }
   }else if(kind==='assistant'){
-    const months=s.monthly[t.section]||[],max=Math.max(1,...months);
+    // A page named for the favourite assistant keeps the assistant itself in its first item.
+    const who=t.section in s.runtimes?t.section:t.items[0].name;
+    const months=s.monthly[who]||[],max=Math.max(1,...months);
     row.classList.add('pass');
-    row.classList.toggle('alternate',t.section==='Codex');
-    row.append(element('b','paper-title',t.section),element('strong','total',fmt(s.runtimes[t.section]||0)+' 条消息'));
+    row.classList.toggle('alternate',who==='Codex');
+    row.append(element('b','paper-title',who),element('strong','total',fmt(s.runtimes[who]||0)+' 条消息'));
     if(months.length)row.append(element('span','high-month',(months.indexOf(max)+1)+' 月最多 · '+fmt(max)+' 条'));
     const chart=element('div','activity-chart');
     months.forEach((value,i)=>{
