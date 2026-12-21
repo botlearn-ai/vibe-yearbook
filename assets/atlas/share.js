@@ -302,7 +302,7 @@ function printCover(ctx,plate){
   const name=book.displayName||book.owner?.name;
   lettering(ctx,'bot learn',64,81,50,ink,245,1000);
   lettering(ctx,(name?name+' 的':'我的')+' Vibe Coding 年报'+(book.demo?' · 虚构示例':''),1136,78,35,ink,780,800,'right');
-  lettering(ctx,s.year+' AI 年度报告',600,215,106,ink,1060,1000,'center');
+  lettering(ctx,s.year+' Vibe Coding 年度总结',600,215,106,ink,1060,1000,'center');
   ctx.fillStyle=pap;ctx.fillRect(0,675,1200,239);
   [[s.messages,'条消息'],[s.sessions,'场对话'],[s.activeDays,'个活跃日']].forEach(([num,label],i)=>{
     const x=232+i*368;

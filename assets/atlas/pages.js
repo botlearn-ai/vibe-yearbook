@@ -99,6 +99,8 @@ function atlasPage(t,n){
   $('metric').textContent=v;
   $('metric').hidden=!v;
   $('metric').className=v.length>8?'compact':'';
+  // The closing summary reads as a list of facts: lift its figures and quoted words out of the paragraph.
+  if(kind==='epithet')$('body').replaceChildren(...t.body.split(/(\d[\d,.:]*%?(?!\d|\s*[月日年])|「[^」]{1,12}」)/).map((part,i)=>i%2?element('strong','mark',part):part));
   $('customize').hidden=true;
   $('customize').replaceChildren();
   $('pull').hidden=!t.quote||(kind==='phrase'&&t.quote.length<=24);
@@ -227,7 +229,7 @@ function atlasPage(t,n){
       if(i===0)day.style.gridColumn=offset+1;
       grid.append(day);
     }
-    row.append(element('b','month',s.year+'  /  '+pad(month)+' 月'),grid,element('small','legend','颜色越深，消息越多'));
+    row.append(element('b','month',s.year+'  /  '+pad(month)+' 月'),grid,element('small','legend','越深，那天聊得越多'));
   }else if(kind==='clock'){
     const dial=element('div','dial');
     row.append(dial);
