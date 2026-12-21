@@ -15,11 +15,11 @@ from analyze import KNOWN
 from music import mp3_payload
 
 ASSETS = Path(__file__).resolve().parent.parent / "assets"
-THEMES = ("show", "fieldnotes", "album")
+THEMES = ("show", "fieldnotes", "album", "atlas")
 MARKER = "__YEARBOOK_DATA__"
 CSP = """<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">"""
 SENSITIVE = re.compile(
-    r"(?i)(?:https?://|file://|/Users/|/home/|[a-z]:[\\/]Users[\\/]|"
+    r"(?i)(?:AIza[0-9A-Za-z_-]{35}|https?://|file://|/Users/|/home/|[a-z]:[\\/]Users[\\/]|"
     r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b|"
     r"\b(?:sk-|ghp_|github_pat_|xox[baprs]-|AKIA)[A-Za-z0-9_-]{10,}|"
     r"bearer\s+[a-z0-9._-]{8,}|-----BEGIN [A-Z ]*PRIVATE KEY|"
@@ -148,6 +148,8 @@ def validate_story(story, year):
         ("title", 54), ("subtitle", 200), ("scope", 700), ("closing", 54), ("takeaway", 200))}
     result["theme"] = field(story, "theme", 64, True)
     result["tagline"] = field(story, "tagline", 120, True)
+    if "displayName" in story:
+        result["displayName"] = field(story, "displayName", 18, True)
     result["sticker"] = field(story, "sticker", 10, True)
     result["track"] = field(story, "track", 24, True)
     result["cover"] = field(story, "cover", 20, True)
@@ -330,15 +332,103 @@ def select_template(story, theme=None, custom=None):
         require(custom.suffix.lower() == ".html" and custom.is_file(), "请提供已审查的本地 .html 模板")
         story["theme"] = story["theme"] or "custom"
         return custom
-    choice = theme or story["theme"] or "show"
+    choice = theme or story["theme"] or "atlas"
     require(choice in THEMES, "自定义主题需通过 --template 指定已审查的本地 HTML 模板")
     story["theme"] = choice
     # Both players share the offline template. "album" retains the record sleeve.
     return ASSETS / ("album.html" if choice == "show" else choice + ".html")
 
 
-def assemble(path, stats, story, music=None):
+# Decide once, before bundling, so an offline report carries only its own props.
+ATLAS_PROPS = frozenset(("calendar", "daily", "clock", "revise", "launch", "project", "thanks"))
+ATLAS_BACKDROPS = {"work": "sky", "launch": "sky", "phrase": "voice", "persona": "finale", "epithet": "slate"}
+ATLAS_SCENES = (
+    ("连续", "calendar"),
+    ("最长的项目|陪你最久|捡起来", "project"),
+    ("灵感|活跃时段", "clock"),
+    ("最晚|夜里|凌晨|深夜", "night"),
+    ("最多的话|口头禅", "phrase"),
+    ("最长的一场|最长对话", "talk"),
+    ("长对话|超过 50 轮", "threads"),
+    ("谢谢|礼貌", "thanks"),
+    ("第一句", "launch"),
+    ("最投入|最忙的一天", "daily"),
+    ("同日切换|换着用|多助手", "switch"),
+    ("死磕|反复修改", "revise"),
+)
+
+
+def atlas_scene(chapter, index, first_work):
+    if chapter.get("persona"):
+        return "persona"
+    if index == 0 and first_work:
+        return "work"
+    if chapter["art"] in ("growth", "promises", "epithet", "agents"):
+        return chapter["art"]
+    if chapter["art"] in ("stat", "records") and chapter["section"] in KNOWN:
+        return "assistant"
+    label = chapter["section"] + " " + (chapter.get("items") or [{}])[0].get("name", "")
+    for pattern, scene in ATLAS_SCENES:
+        if re.search(pattern, label):
+            return scene
+    if re.search("长对话|超过 50 轮", chapter["title"]):
+        return "threads"
+    if re.search("同日切换|换着用|多助手", chapter["title"]):
+        return "switch"
+    if chapter["art"] == "calendar":
+        return "calendar"
+    # An unmatched section should not imply a late night or a long conversation.
+    return "first"
+
+
+def atlas_template(template, first_work, scenes):
+    """Bundle the artwork once, keeping files and user-supplied paths out of story JSON."""
+    root = ASSETS / "atlas"
+
+    def uri(data, mime):
+        return "data:image/" + mime + ";base64," + base64.b64encode(data).decode("ascii")
+
+    for name in ("style.css", "cover.css", "cover.js", "pages.js", "share.js"):
+        template = template.replace("__ATLAS_" + name + "__", (root / name).read_text(encoding="utf-8"))
+    for scene, pair in (("talk", ("d2", "m2")), ("night", ("d3", "m3"))):
+        if scene not in scenes:
+            for name in pair:
+                template = template.replace("url('__ART_" + name + "__')", "none")
+    for name in ("1", "2", "3", "desk", "d2", "m2", "d3", "m3", "d4", "rig"):
+        if "__ART_" + name + "__" not in template:
+            continue
+        suffix = "svg" if name == "rig" else "webp"
+        data = (root / (name + "." + suffix)).read_bytes()
+        template = template.replace("__ART_" + name + "__", uri(data, "svg+xml" if suffix == "svg" else suffix))
+    if "promises" in scenes:
+        scenes = scenes | {"thanks"}
+    props = {key: uri((root / (key + ".webp")).read_bytes(), "webp")
+             for key in sorted(ATLAS_PROPS.intersection(scenes))}
+    template = template.replace("__ATLAS_PROPS__", json.dumps(props, separators=(",", ":")))
+    # A first project and a paper plane use the same sky. Embed each backdrop once.
+    backdrops = {ATLAS_BACKDROPS[key] for key in scenes if key in ATLAS_BACKDROPS}
+    plates = {name: uri((root / (name + ".webp")).read_bytes(), "webp") for name in sorted(backdrops)}
+    template = template.replace("__ATLAS_PLATES__", json.dumps(plates, separators=(",", ":")))
+    picture = ""
+    if first_work is not None:
+        require(first_work.is_file(), "请选择已审核的本地作品截图")
+        raw = first_work.read_bytes()
+        require(raw.startswith(b"\x89PNG\r\n\x1a\n") and raw.endswith(b"IEND\xaeB\x60\x82"), "请提供完整的 PNG 截图")
+        picture = uri(raw, "png")
+    return template.replace("__ATLAS_PICTURE__", picture)
+
+
+def assemble(path, stats, story, music=None, first_work=None):
     template = path.read_text(encoding="utf-8-sig")
+    if path == ASSETS / "atlas.html":
+        chapters = [dict(c, scene=atlas_scene(c, i, first_work)) for i, c in enumerate(story["chapters"])]
+        for chapter in chapters:
+            if chapter["scene"] in ATLAS_BACKDROPS:
+                chapter["backdrop"] = ATLAS_BACKDROPS[chapter["scene"]]
+        story = dict(story, chapters=chapters)
+        template = atlas_template(template, first_work, {c["scene"] for c in chapters})
+    else:
+        require(first_work is None, "--first-work 仅适用于 atlas 主题")
     if music is not None:
         require("__YEARBOOK_SCORE__" in template, "--music 仅适用于支持配乐的放映模板")
         story = dict(story, music=mp3_payload(music))
@@ -358,9 +448,10 @@ def main():
     for name in ("stats", "story"):
         ap.add_argument("--"+name, type=Path, required=True)
     ap.add_argument("--out", type=Path, help="输出 .html；只用 --check 时可省略")
-    ap.add_argument("--theme", choices=THEMES, help="内置主题，默认使用 story.theme 或 show")
+    ap.add_argument("--theme", choices=THEMES, help="内置主题，默认使用 story.theme 或 atlas")
     ap.add_argument("--template", type=Path, help="已人工审查的本机单文件 HTML，优先于 --theme")
     ap.add_argument("--music", type=Path, help="可选，嵌入有使用权的本地 MP3，保留按日生成的配乐以供切换")
+    ap.add_argument("--first-work", type=Path, help="atlas 首章展示的已脱敏 PNG 原图，会完整嵌入报告")
     ap.add_argument("--review", type=Path, help="同时复核成稿内的私有 cases，写入新 .md 文件")
     ap.add_argument("--check", action="store_true", help="只校验成稿并提示插图会截断的字段，不写文件")
     ap.add_argument("--force", action="store_true", help="覆盖本次任务自己生成的同名成品和复核文件")
@@ -381,7 +472,7 @@ def main():
                     "请使用与 stats.json 相同批次的 projects.json")
             review = audit(matrix, story, draft)
         path = select_template(story, a.theme, a.template)
-        html = assemble(path, stats, story, a.music)
+        html = assemble(path, stats, story, a.music, a.first_work)
         notes = fit_warnings(story) if path == ASSETS / "album.html" else []
         for note in notes:
             print("提示：" + note, file=sys.stderr)

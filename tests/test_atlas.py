@@ -1,0 +1,110 @@
+"""Offline Atlas template smoke tests using only public fixtures."""
+import base64
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import render
+
+
+class AtlasTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        samples = render.ASSETS.parent / "examples"
+        cls.stats = render.validate_stats(json.loads((samples / "persona-stats.json").read_text()))
+        cls.raw = json.loads((samples / "persona-story.json").read_text())
+
+    def test_bundled_template(self):
+        story = render.validate_story(self.raw, self.stats["year"])
+        html = render.assemble(render.select_template(story), self.stats, story)
+        for marker in ("__ART_", "__ATLAS_", "__YEARBOOK_"):
+            self.assertNotIn(marker, html)
+        self.assertIn("data:image/webp;base64,", html)
+        self.assertIn("const firstWork=''", html)
+        self.assertIn('role="progressbar"', html)
+        self.assertIn("function atlasPoster", html)
+        self.assertIn("保存分享海报", html)
+        self.assertNotIn("share-tabs", html)
+        self.assertNotIn("称号海报", html)
+        self.assertEqual(html.count("function drawCourseQR("), 1)
+        for key in ("auto", "menu", "stats", "poster"):
+            self.assertNotIn(f'id="{key}"', html)
+        self.assertEqual(html.count('id="mute"'), 1)
+        for marker in ('<footer', 'id="wave"', 'id="play"', 'id="next"', 'id="track"'):
+            self.assertNotIn(marker, html)
+
+    def test_scene_selection_and_single_copy(self):
+        story = render.validate_story(self.raw, self.stats["year"])
+        template = render.select_template(story, "atlas")
+        chapters = story["chapters"]
+        self.assertEqual(render.atlas_scene(chapters[0], 0, None), "launch")
+        self.assertEqual(render.atlas_scene(chapters[0], 0, True), "work")
+        self.assertEqual(render.atlas_scene(dict(chapters[0], art="agents"), 1, None), "agents")
+        self.assertEqual(render.atlas_scene(chapters[-1], 0, True), "persona")
+        for label, scene in (("最长连续", "calendar"), ("灵感时段", "clock"), ("最投入的一天", "daily"),
+                             ("死磕指数", "revise"), ("礼貌指数", "thanks"), ("陪你最久的项目", "project")):
+            chapter = dict(chapters[0], section=label, items=[])
+            self.assertEqual(render.atlas_scene(chapter, 1, None), scene)
+        calendar = next(c for c in chapters if c["section"] == "最长连续")
+        html = render.assemble(template, self.stats, dict(story, chapters=[calendar, calendar]))
+        for key in render.ATLAS_PROPS:
+            data = (render.ASSETS / "atlas" / (key + ".webp")).read_bytes()
+            self.assertEqual(html.count(base64.b64encode(data).decode()), int(key == "calendar"))
+        self.assertNotIn("scene", calendar)
+
+    def test_backdrops_follow_the_story(self):
+        story = render.validate_story(self.raw, self.stats["year"])
+        template = render.select_template(story, "atlas")
+        first = story["chapters"][0]
+        phrase = next(c for c in story["chapters"] if c["section"] == "你说得最多的话")
+        html = render.assemble(template, self.stats, dict(story, chapters=[phrase, first, phrase]))
+        for key in ("sky", "voice", "finale"):
+            data = (render.ASSETS / "atlas" / (key + ".webp")).read_bytes()
+            self.assertEqual(html.count(base64.b64encode(data).decode()), int(key != "finale"))
+        self.assertNotIn("backdrop", phrase)
+        custom = dict(first, section="自定义", items=[], title="我的作品")
+        for index in range(4):
+            self.assertEqual(render.atlas_scene(custom, index, None), "first")
+
+    def test_atlas_editorial_scenes(self):
+        samples = render.ASSETS.parent / "examples"
+        stats = render.validate_stats(json.loads((samples / "show-stats.json").read_text()))
+        raw = json.loads((samples / "show.json").read_text())
+        story = render.validate_story(raw, stats["year"])
+        template = render.select_template(story, "atlas")
+        html = render.assemble(template, stats, story)
+        for art in ("growth", "promises", "epithet"):
+            self.assertIn('"scene":"' + art + '"', html)
+        for key in ("slate", "thanks"):
+            data = (render.ASSETS / "atlas" / (key + ".webp")).read_bytes()
+            self.assertEqual(html.count(base64.b64encode(data).decode()), 1)
+        for art in ("stat", "records"):
+            self.assertEqual(render.atlas_scene(dict(art=art, section="Codex"), 1, None), "assistant")
+
+    def test_first_work_is_opt_in(self):
+        story = render.validate_story(self.raw, self.stats["year"])
+        template = render.select_template(story, "atlas")
+        with tempfile.TemporaryDirectory() as d:
+            png = Path(d) / "private-name.png"
+            png.write_bytes(b"<svg></svg>")
+            with self.assertRaises(ValueError):
+                render.assemble(template, self.stats, story, first_work=png)
+            data = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO9WnWQAAAAASUVORK5CYII=")
+            png.write_bytes(data)
+            html = render.assemble(template, self.stats, story, first_work=png)
+            self.assertNotIn(png.name, html)
+            self.assertIn("const firstWork='data:image/png;base64,", html)
+            with self.assertRaises(ValueError):
+                render.assemble(render.select_template(story, "show"), self.stats, story, first_work=png)
+
+    def test_display_name_uses_public_field_checks(self):
+        for name in ("long" * 6, "/Users/private", "contact@example.com"):
+            with self.assertRaises(ValueError):
+                render.validate_story(dict(self.raw, displayName=name), self.stats["year"])
+
+    def test_private_key_like_text(self):
+        with self.assertRaises(ValueError):
+            render.validate_story(dict(self.raw, subtitle="AIza" + "x" * 35), self.stats["year"])

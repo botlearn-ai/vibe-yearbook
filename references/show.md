@@ -43,7 +43,7 @@
 ## 本地试映
 
 ```sh
-python3 scripts/render.py --stats examples/show-stats.json --story examples/show.json --out output/show.html
+python3 scripts/render.py --theme show --stats examples/show-stats.json --story examples/show.json --out output/show.html
 ```
 
 试播时确认首屏没有擅自出声，点击后听得到旋律，进度和页面同步。开详情应暂停，关闭仅恢复之前在播放的状态。检查目录、左右滑动、键盘、拖动、静音、重播和海报。手动模式翻页不打断音乐，切回自动从当前页开始。抽查每页证据与正文，核对选项和答案。在断网环境复测。不能跑浏览器时如实写明。

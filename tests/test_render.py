@@ -29,7 +29,9 @@ class RenderTests(unittest.TestCase):
     def test_defaults_and_legacy(self):
         book = render.validate_story(self.story, 2026)
         self.assertNotIn("part", book["chapters"][0])
-        self.assertEqual(render.select_template(book).name, "album.html")
+        self.assertEqual(render.select_template(book).name, "atlas.html")
+        self.assertEqual(book["theme"], "atlas")
+        self.assertEqual(render.select_template(book, "show").name, "album.html")
         self.assertEqual(book["theme"], "show")
         self.chapter["part"] = 5
         self.story["theme"] = "album"
@@ -42,7 +44,7 @@ class RenderTests(unittest.TestCase):
         examples = render.ASSETS.parent / "examples"
         stats = render.validate_stats(json.loads((examples / "show-stats.json").read_text(encoding="utf-8")))
         story = render.validate_story(json.loads((examples / "show.json").read_text(encoding="utf-8")), stats["year"])
-        html = render.assemble(render.select_template(story), stats, story)
+        html = render.assemble(render.select_template(story, "show"), stats, story)
         self.assertNotIn("__YEARBOOK_", html)
         self.assertIn("function createYearbookScore(", html)
         self.assertIn("function replay(", html)
