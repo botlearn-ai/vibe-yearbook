@@ -430,7 +430,7 @@ window.addEventListener('keydown',e=>{
 });
 document.addEventListener('visibilitychange',()=>{if(document.hidden){resumeAfter=false;stop()}});
 if(el)window.addEventListener('resize',resize);
-document.title=readerMode?'bot learn '+s.year+' AI 年度报告':book.title.replace(/\n/g,'')+' · '+s.year+' Vibe Yearbook';
+document.title=readerMode?'bot learn '+s.year+' Vibe Coding 年度总结':book.title.replace(/\n/g,'')+' · '+s.year+' Vibe Yearbook';
 document.body.classList.toggle('demo',book.demo);$('year').textContent=s.year;
 if($('who')&&book.owner){
   $('ownerName').textContent=book.owner.name;$('ownerName').hidden=false;
