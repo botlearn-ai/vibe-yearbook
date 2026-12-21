@@ -1,4 +1,4 @@
 interface:
   display_name: "Vibe Yearbook · 编程年报"
   short_description: "合看跨设备的 AI 编程记录，追查项目成果与协作变化，生成可翻页和保存海报的 Atlas 离线 HTML 年报"
-  default_prompt: "用 $vibe-yearbook 把我今年做成的作品、突破和助手分工的变化做成 Atlas 打字机主题的逐页 HTML 年报。用真实结果和反例支撑发现，保护隐私，交付离线单文件。"
+  default_prompt: "用 $vibe-yearbook 生成我的 Vibe Coding 年报。"

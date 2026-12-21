@@ -1,0 +1,76 @@
+name: 年报工具包检查和国内发布
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      rollback:
+        description: '回滚到已发布的 40 位提交 SHA。留空时重新发布当前 main'
+        required: false
+        type: string
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: 校验回滚逻辑
+        if: inputs.rollback != ''
+        run: python3 -m unittest discover -s tests -p 'test_publish.py' -q
+      - name: 验证并试打包
+        if: inputs.rollback == ''
+        run: |
+          python3 -m unittest discover -s tests -q
+          python3 tools/build_release.py --revision "$GITHUB_SHA" --out "$RUNNER_TEMP/release"
+
+  publish:
+    needs: check
+    if: github.repository == 'botlearn-ai/vibe-yearbook' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    concurrency:
+      group: yearbook-cn
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      YEARBOOK_BUCKET: ${{ vars.YEARBOOK_BUCKET }}
+      ROLLBACK: ${{ inputs.rollback }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: 仅允许当前主分支发布
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$GITHUB_SHA" = "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)"
+          if [[ -z "$ROLLBACK" ]]; then
+            python3 tools/build_release.py --revision "$GITHUB_SHA" --out "$RUNNER_TEMP/release"
+          else
+            [[ "$ROLLBACK" =~ ^[0-9a-f]{40}$ ]]
+          fi
+      - name: 获取年报目录的临时权限
+        uses: aws-actions/configure-aws-credentials@e6de054238d6b7531b4efff3b6587d9aade6a06c # v6.2.3
+        with:
+          role-to-assume: ${{ vars.YEARBOOK_ROLE_ARN }}
+          aws-region: cn-northwest-1
+          audience: sts.amazonaws.com.cn
+          role-session-name: yearbook-${{ github.run_id }}
+          mask-aws-account-id: true
+          unset-current-credentials: true
+      - name: 核验版本后切换国内入口
+        run: |
+          if [[ -n "$ROLLBACK" ]]; then
+            python3 tools/publish.py --revision "$ROLLBACK" --rollback
+          else
+            python3 tools/publish.py --revision "$GITHUB_SHA" --from-dir "$RUNNER_TEMP/release"
+          fi
