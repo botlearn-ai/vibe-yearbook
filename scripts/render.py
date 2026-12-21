@@ -388,7 +388,7 @@ def atlas_template(template, first_work, scenes):
     def uri(data, mime):
         return "data:image/" + mime + ";base64," + base64.b64encode(data).decode("ascii")
 
-    for name in ("style.css", "cover.css", "cover.js", "pages.js"):
+    for name in ("style.css", "cover.css", "cover.js", "pages.js", "share.js"):
         template = template.replace("__ATLAS_" + name + "__", (root / name).read_text(encoding="utf-8"))
     for scene, pair in (("talk", ("d2", "m2")), ("night", ("d3", "m3"))):
         if scene not in scenes:

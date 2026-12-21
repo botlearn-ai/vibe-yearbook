@@ -82,13 +82,14 @@ const arts=['calendar','voice','mix','ticket','record','compare','shelf','quiz',
 const list=[{section:'封面',title:book.title,body:book.subtitle,art:'ticket'},
  ...book.chapters.map((c,i)=>({...c,section:c.section||'故事 '+(i+1),art:arts.includes(c.art)?c.art:'ticket'}))];
 if (!list[list.length-1].persona) list.push({section:'尾声',title:book.closing,body:book.takeaway,art:'ticket'});
-const ink='#102962',red='#ff7553',nums=Object.entries(s.runtimes).sort((a,b)=>b[1]-a[1]),peak=Math.max(...s.days),norm=n=>Math.log(1+n)/Math.log(1+peak);
+const ink='#102962',pap='#fff8e9',red='#ff7553',nums=Object.entries(s.runtimes).sort((a,b)=>b[1]-a[1]),peak=Math.max(...s.days),norm=n=>Math.log(1+n)/Math.log(1+peak);
 const firstWork='__ATLAS_PICTURE__';
 function breakLines(txt,len,max){let a=Array.from(txt.replace(/\s+/g,' ')),l=[];while(a.length&&l.length<max)l.push(a.splice(0,len).join(''));if(a.length)l[l.length-1]=l[l.length-1].slice(0,-1)+'…';return l}
 
 
 
 __ATLAS_pages.js__
+__ATLAS_share.js__
 __YEARBOOK_SCORE__
 __YEARBOOK_PLAYER__
 __ATLAS_cover.js__

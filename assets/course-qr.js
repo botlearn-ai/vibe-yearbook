@@ -1,6 +1,6 @@
 // Fixed QR for https://course.botlearn.com.cn/ (byte mode, version 3-Q).
 // Draw whole pixels, with four white modules of quiet space on every side.
-function drawCourseQR(ctx, ink, accent, fieldnotes = false) {
+function drawCourseQR(ctx, ink, accent, fieldnotes = false, large = false) {
   const rows = [
     '11111110111000100011001111111',
     '10000010001011011000101000001',
@@ -32,8 +32,8 @@ function drawCourseQR(ctx, ink, accent, fieldnotes = false) {
     '10000010100100001000101011010',
     '11111110011110000111011010100'
   ];
-  const unit = 8, margin = 4, size = (rows.length + 2 * margin) * unit;
-  const x = ctx.canvas.width - 107 - size, y = ctx.canvas.height - 81 - size;
+  const unit = large ? 9 : 8, margin = 4, size = (rows.length + 2 * margin) * unit;
+  const x = ctx.canvas.width - (large ? 102 : 107) - size, y = ctx.canvas.height - 81 - size;
   const box = (x, y, w, h, r, fill, stroke, width) => {
     ctx.beginPath();
     if (ctx.roundRect) ctx.roundRect(x, y, w, h, r);
@@ -47,25 +47,19 @@ function drawCourseQR(ctx, ink, accent, fieldnotes = false) {
   if (!fieldnotes) box(-3,-2,size+24,size+24,32,ink);
   box(-12,-12,size+24,size+24,fieldnotes?12:32,'#fff',ink,fieldnotes?3:6);
   if (fieldnotes) box(-3,-3,size+6,size+6,6,null,ink,1.5);
-  // Keep every module centre solid. Draw the three locator rings separately.
-  const start = margin*unit, end = size-start-7*unit;
-  const far = rows.length - 7;
+  // Keep the data and finder patterns square even inside the rounded sticker.
+  const start = margin*unit;
+  ctx.fillStyle = ink;
   rows.forEach((row, i) => {
     for (let j = 0; j < row.length; j++) {
-      if (row[j] !== '1' || (i<7 && (j<7 || j>=far)) || (i>=far && j<7)) continue;
-      box(start+j*unit, start+i*unit, unit, unit, 1.6, ink);
+      if (row[j] === '1') ctx.fillRect(start+j*unit, start+i*unit, unit, unit);
     }
   });
-  for (const [a,b] of [[start,start],[start,end],[end,start]]) {
-    box(a,b,7*unit,7*unit,14,ink);
-    box(a+unit,b+unit,5*unit,5*unit,7,'#fff');
-    box(a+2*unit,b+2*unit,3*unit,3*unit,5,ink);
-  }
   ctx.restore();
 
   // Keep the invitation on the paper, outside the QR quiet zone.
   ctx.save();
-  ctx.translate(96,y+164);
+  ctx.translate(96,ctx.canvas.height-213);
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   ctx.lineCap = ctx.lineJoin = 'round';

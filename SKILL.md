@@ -95,7 +95,7 @@ python3 scripts/render.py --stats WORK/analysis/stats.json --story WORK/draft.js
 
 `show` 已带逐页放映、自动与手动翻页、键盘和滑动、波形拖动、静音、证据抽屉、离线配乐和海报。用 `art` 指定作品集、对照或小测。只传数据不会自动选材。已有获准使用的本地 MP3 可加 `--music WORK/music.mp3`。详见 [放映与配乐](https://vibe-yearbook.zhangzhehian.chatgpt.site/references/show.md) 或 `references/show.md`。偏好纵向静读用 `--theme fieldnotes`，保留唱片入口 `--theme album`。自制版可将上面的 `--theme show` 换成 `--template WORK/design.html`，也可直接写单文件。
 
-用户选 Atlas 打字机主题时用 `--theme atlas`。封面自动打印首章预告，正文手动翻页，配乐默认静音。成稿可用 `displayName` 指定公开昵称。要在第一章展示作品，可用 `--first-work WORK/first.png` 嵌入经授权且已核查画面和元数据的截图。没有截图时使用内置插画。验收时检查打印、静音切换、固定翻页按钮和短进度条。这个主题省去了自动翻页、依据抽屉和海报。
+用户选 Atlas 打字机主题时用 `--theme atlas`。封面自动打印首章预告，正文手动翻页，配乐默认静音。成稿可用 `displayName` 指定公开昵称。要在第一章展示作品，可用 `--first-work WORK/first.png` 嵌入经授权且已核查画面和元数据的截图。没有截图时使用内置插画。验收时检查打印、静音切换、固定翻页按钮和短进度条。这个主题省去了自动翻页和依据抽屉。末页保留「保存分享海报」，可选择人格海报或夜空称号海报。验收导出图片和右下角二维码。
 
 只读到这个 URL 时，按相同内容标准直接写 HTML。用内联图形和脚本，一屏一个场景，时钟同时驱动音乐和翻页。音乐只在点击后启动，查证时暂停，关闭后按原状态恢复，静音时可以从头读到尾。没有可信的逐日数据就不用数据配乐。没有音频能力就交付可手动翻页的静音版并说明。
 

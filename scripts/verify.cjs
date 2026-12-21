@@ -143,13 +143,11 @@ async function verify(browser, html, mobile) {
         if (mobile) await page.touchscreen.tap(x,y);
         else await page.mouse.click(x,y);
       }
-      step = '末页返回正文和封面';
+      step = '末页海报入口';
       await press('#prev');
       await check(() => pos === last - 1);
       await press('#read');
-      await check(() => pos === last && $('read').textContent === '回到封面');
-      await press('#read');
-      await check(() => pos === 0);
+      await check(() => pos === last && $('read').textContent === '保存分享海报' && $('go').textContent === '再看一次');
     } else if (mobile) {
       step = '静音翻阅、手动翻页和目录';
       await page.tap('#read');
@@ -197,37 +195,44 @@ async function verify(browser, html, mobile) {
       await page.waitForFunction(() => pos === 1 && running);
       await click('#play');
     }
-    if (!mobile && !compact) {
+    if (compact || !mobile) {
       step = '海报保存';
-      await page.keyboard.press('End');
+      if (!compact) await page.keyboard.press('End');
       await check(() => pos === last);
-      await click('#poster');
-      const [file] = await Promise.all([page.waitForEvent('download'), click('#sheet a[download]')]);
-      const png = fs.readFileSync(await file.path());
-      assert(png.length > 100 && png.subarray(0,8).toString('hex') === '89504e470d0a1a0a');
-      await file.delete();
-      step = '海报右下角的年鉴二维码';
-      await check(async () => {
-        const img = document.querySelector('#sheet img');
-        await img.decode();
-        const canvas = document.createElement('canvas');
-        canvas.width = img.naturalWidth;
-        canvas.height = img.naturalHeight;
-        const ctx = canvas.getContext('2d');
-        // Compare the complete QR including the four-module white margin.
-        const pixels = () => ctx.getImageData(canvas.width-403, canvas.height-377, 296, 296).data;
-        ctx.drawImage(img, 0, 0);
-        const exported = pixels();
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
-        drawCourseQR(ctx, ink, red);
-        const expected = pixels();
-        return expected[3] === 255 && expected.some(x => x < 64)
-          && exported.every((v,i) => v === expected[i]);
-      });
+      await click(compact ? '#read' : '#poster');
+      const variants = compact ? await page.locator('.share-tabs button').count() : 0;
+      if (compact) assert.equal(variants, await page.evaluate(() => book.epithet && list.some(t => t.persona) ? 2 : 0));
+      for (let i = 0; i < Math.max(1, variants); i++) {
+        if (i) await page.locator('.share-tabs button').nth(i).click();
+        const [file] = await Promise.all([page.waitForEvent('download'), click('#sheet a[download]')]);
+        const png = fs.readFileSync(await file.path());
+        assert(png.length > 100 && png.subarray(0,8).toString('hex') === '89504e470d0a1a0a');
+        await file.delete();
+        step = '海报右下角的年鉴二维码';
+        await check(async () => {
+          const img = document.querySelector('#sheet img');
+          await img.decode();
+          const canvas = document.createElement('canvas');
+          canvas.width = img.naturalWidth;
+          canvas.height = img.naturalHeight;
+          const ctx = canvas.getContext('2d');
+          // Compare the complete QR including the four-module white margin.
+          const large = typeof readerMode !== 'undefined' && readerMode;
+          const size = large ? 333 : 296;
+          const pixels = () => ctx.getImageData(canvas.width-(large ? 102 : 107)-size, canvas.height-81-size, size, size).data;
+          ctx.drawImage(img, 0, 0);
+          const exported = pixels();
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+          drawCourseQR(ctx, ink, red, false, large);
+          const expected = pixels();
+          return expected[3] === 255 && expected.some(x => x < 64)
+            && exported.every((v,i) => v === expected[i]);
+        });
+      }
       await click('#close');
       step = '从头重播';
-      await click('#next');
-      await check(() => running && auto && pos === 0);
+      await click(compact ? '#go' : '#next');
+      await check(() => pos === 0 && (typeof readerMode !== 'undefined' && readerMode ? !auto : running && auto));
     }
     step = '脚本错误或尝试读取外部资源';
     assert(!error);

@@ -13,9 +13,9 @@ function atlasControls(t,start,end){
   $('read').className='btn';
   $('prev').title=pos===1?'返回封面':'上一页';
   $('prev').setAttribute('aria-label',$('prev').title);
-  $('read').textContent=end?'回到封面':'下一页';
+  $('read').textContent=end?'保存分享海报':'下一页';
   $('read').classList.toggle('forward',!end);
-  const secondary=t.persona?'查看四个维度':t.quiz?'猜一猜':t.items?.length>1?'展开详情':'';
+  const secondary=end?'再看一次':t.persona?'查看四个维度':t.quiz?'猜一猜':t.items?.length>1?'展开详情':'';
   $('go').textContent=secondary;
   $('go').hidden=!secondary;
 }
@@ -28,7 +28,7 @@ function bindAtlasControls(){
     if(muted)stop();else play();
   };
   $('prev').onclick=()=>go(pos-1);
-  $('read').onclick=()=>go(pos<last?pos+1:0);
+  $('read').onclick=()=>pos===last?atlasPoster():go(pos+1);
   document.addEventListener('visibilitychange',()=>{
     if(!document.hidden&&!muted&&!modal.open)play();
   });

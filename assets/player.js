@@ -285,8 +285,8 @@ function posterWho(ctx,face,artwork){
 // Share poster for a titled yearbook: a night-sky panel on top, a light strip with the title and QR below.
 // The QR helper writes in ink, so everything from y=1180 down stays light.
 const nightThemes=[['#141a33','#f4c968'],['#1f1531','#ffb86b'],['#0f2a2b','#7de2c3'],['#24142b','#ff9bbd'],['#10203c','#8fcbff']];
-function nightPoster(ctx,face){
- const e=book.epithet,o=book.owner||{},[sky,glow]=nightThemes[Array.from(e.zh).reduce((a,ch)=>a+ch.codePointAt(0),0)%nightThemes.length];
+function nightPoster(ctx,face,o=book.owner||{}){
+ const e=book.epithet,[sky,glow]=nightThemes[Array.from(e.zh).reduce((a,ch)=>a+ch.codePointAt(0),0)%nightThemes.length];
  const grow=book.chapters.find(c=>c.growth)?.growth[0],plan=book.chapters.find(c=>c.promises)?.promises[0];
  const figs=book.figures||[[s.messages,'条消息'],[s.sessions,'场对话'],[s.activeDays,'天有记录']].map(([v,l])=>({value:fmt(v),label:l}));
  ctx.fillStyle=sky;ctx.fillRect(30,30,1140,1150);
@@ -371,7 +371,7 @@ $('close').onclick=()=>modal.close();modal.onclick=e=>{if(e.target===modal)modal
 $('go').onclick=()=>{
   if($('go').hidden)return;
   if(!pos)toggle();
-  else if(!readerMode&&pos===last)poster();
+  else if(pos===last){if(readerMode)go(0);else poster()}
   else if(list[pos].quiz)quiz();
   else detail();
 };
