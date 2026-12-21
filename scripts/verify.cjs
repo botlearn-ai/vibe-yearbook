@@ -101,6 +101,7 @@ async function verify(browser, html, mobile) {
     const click = selector => page.locator(selector).click();
     step = '封面与控件初始化';
     await check(() => !running && !audio && pos === 0 && (typeof readerMode !== 'undefined' && readerMode ? last : list.length) === $('rail').children.length);
+    await check(() => typeof readerMode === 'undefined' || !readerMode || $('jumpResult').hidden);
     step = '逐页排版、依据与小测';
     const problem = await page.evaluate(inspectSlides);
     if (problem) {
@@ -114,7 +115,7 @@ async function verify(browser, html, mobile) {
       await check(() => muted && !auto && !document.querySelector('footer,#play,#wave,#next,#track,#auto,#menu,#poster,#stats,#rail button')
         && document.querySelectorAll('#mute').length === 1 && $('mute').title === '取消静音');
       await press('#read');
-      await check(() => pos === 1 && muted && !running);
+      await check(() => pos === 1 && muted && !running && $('jumpResult').hidden);
       await press('#prev');
       await check(() => pos === 0);
       await press('#read');
@@ -155,20 +156,34 @@ async function verify(browser, html, mobile) {
       await page.waitForFunction(()=>getComputedStyle(document.querySelector('.buttons')).opacity==='1' &&
         getComputedStyle(document.querySelector('.buttons')).visibility==='visible' &&
         document.querySelector('.receipt').getBoundingClientRect().top < document.querySelector('.feed').getBoundingClientRect().bottom-50);
-      step = '进纸、退纸与固定按钮';
+      step = '自动完整出纸、桌面分栏、手机居中与可选退纸';
       const initial = await page.locator('.receipt').boundingBox();
+      const title = await page.locator('#title').boundingBox();
       const cta = await page.locator('#read').boundingBox();
       const lip = await page.locator('.feed').evaluate(node=>node.getBoundingClientRect().bottom);
-      assert((lip-initial.y)/initial.height > .45 && (lip-initial.y)/initial.height < .65);
-      if(mobile) await press('.feed-guide');
-      else {
-        await page.mouse.move(viewport.width*.73,viewport.height*.45);
+      assert(initial.x>0 && initial.x+initial.width<viewport.width && initial.y>0);
+      assert(Math.abs(initial.y+initial.height-lip)<1 && lip>viewport.height*.84 && lip<viewport.height);
+      if(mobile) {
+        assert(Math.abs(initial.x+initial.width/2-viewport.width/2)<1);
+        assert(title.y+title.height<initial.y && cta.y>lip);
+      } else {
+        const summary=await page.locator('#body').boundingBox();
+        assert(initial.x>viewport.width/2);
+        assert([title,summary,cta].every(r=>r.x+r.width<initial.x));
+        assert(title.y+title.height<summary.y && summary.y+summary.height<cta.y);
+      }
+      assert(!await page.locator('.feed-guide').isVisible());
+      await page.keyboard.press('ArrowUp');
+      await page.waitForFunction(y=>document.querySelector('.receipt').getBoundingClientRect().top>y+10,initial.y);
+      if(mobile) {
+        await page.keyboard.press('ArrowUp');
+        await press('.feed-guide');
+      } else {
+        await page.mouse.move(viewport.width*.5,viewport.height*.45);
         await page.mouse.wheel(0,1600);
       }
-      await page.waitForFunction(y=>Math.abs(document.querySelector('.receipt').getBoundingClientRect().bottom-y)<1,lip);
+      await page.waitForFunction(y=>Math.abs(document.querySelector('.receipt').getBoundingClientRect().top-y)<1,initial.y);
       assert.deepEqual(await page.locator('#read').boundingBox(),cta);
-      await page.keyboard.press('ArrowUp');
-      await page.waitForFunction(y=>document.querySelector('.receipt').getBoundingClientRect().bottom>y+10,lip);
       step = '分享弹窗与单据内容';
       await press('#read');
       await page.locator('.poster-paper img').waitFor();
@@ -268,6 +283,29 @@ async function verify(browser, html, mobile) {
       step = '从头重播';
       await click(compact ? '#go' : '#next');
       await check(() => pos === 0 && (typeof readerMode !== 'undefined' && readerMode ? !auto : running && auto));
+      if (compact) {
+        step = '重看时从封面和正文直达完整单据';
+        const jump = async () => {
+          await check(() => !$('jumpResult').hidden && $('jumpResult').textContent.trim()==='查看结果');
+          await click('#jumpResult');
+          await page.locator('.receipt').waitFor();
+          await check(() => {
+            const paper=document.querySelector('.receipt'), lip=document.querySelector('.feed');
+            return pos===last && $('jumpResult').hidden && !modal.open &&
+              !paper.getAnimations().length && getComputedStyle($('read').parentElement).opacity==='1' &&
+              Math.abs(paper.getBoundingClientRect().bottom-lip.getBoundingClientRect().bottom)<1;
+          });
+        };
+        await jump();
+        await click('#go');
+        await click('#read');
+        await jump();
+        await click('#read');
+        await page.locator('.poster-paper img').waitFor();
+        await check(() => modal.open && $('sheet').querySelector('img').src===printURL);
+        await click('#close');
+        await click('#go');
+      }
     }
     step = '脚本错误或尝试读取外部资源';
     assert(!error);

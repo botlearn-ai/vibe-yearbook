@@ -96,7 +96,7 @@ Atlas 自动追加展示年度打印单的结果页，无需另写末页。请�
 python3 scripts/render.py --stats WORK/analysis/stats.json --story WORK/draft.json --review WORK/review.md --theme atlas --out OUTPUT/year-in-review-YYYY.html
 ```
 
-默认使用 Atlas 打字机主题。封面自动打印首章预告，正文手动翻页，配乐默认静音。成稿可用 `displayName` 指定公开昵称。要在第一章展示作品，可用 `--first-work WORK/first.png` 嵌入经授权且已核查画面和元数据的截图。没有截图时使用内置插画。验收时检查打印、静音切换、固定翻页按钮和短进度条。这个主题省去了自动翻页和依据抽屉。末页先自动打印部分单据。验收时上下滚动，确认单据可送出和收回、按钮位置固定。点「保存分享海报」打开弹窗，检查纸面内容与结果页一致，导出的 PNG 与预览一致且含右下角二维码。
+默认使用 Atlas 打字机主题。封面自动打印首章预告，正文手动翻页，配乐默认静音。成稿可用 `displayName` 指定公开昵称。要在第一章展示作品，可用 `--first-work WORK/first.png` 嵌入经授权且已核查画面和元数据的截图。没有截图时使用内置插画。验收时检查打印、静音切换、固定翻页按钮和短进度条。这个主题省去了自动翻页和依据抽屉。末页自动完整打印单据，宽屏左侧为回顾和操作按钮、右侧为单据，手机竖屏时单据居中。验收时确认无需滚动即可看到年度回顾和可选的称号，打字机只在底部露出上沿。上下滚动可控制走纸，按钮位置固定。点「保存分享海报」打开弹窗，检查纸面内容与结果页一致，导出的 PNG 与预览一致且含右下角二维码。
 
 需要自动放映时用 `--theme show`，支持逐页放映、自动与手动翻页、键盘和滑动、波形拖动、静音、证据抽屉、离线配乐和海报。用 `art` 指定作品集、对照或小测。只传数据不会自动选材。已有获准使用的本地 MP3 可加 `--music WORK/music.mp3`。详见 [放映与配乐](https://dl.botlearn.com.cn/yearbook/references/show.md) 或 `references/show.md`。偏好纵向静读用 `--theme fieldnotes`，保留唱片入口 `--theme album`。自制版可将上面的 `--theme atlas` 换成 `--template WORK/design.html`，也可直接写单文件。
 

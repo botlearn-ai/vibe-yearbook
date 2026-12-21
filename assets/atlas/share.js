@@ -187,27 +187,51 @@ function drawPrint(facts,portrait,scene){
   c.restore();
   rule(1644);
   if(portrait){
-    const {zh,en}=book.epithet;
-    // The original square illustrations include a pedestal. Frame just Atlas and the props.
-    c.font='1000 75px '+face;
-    const zhWidth=c.measureText(zh).width;
-    c.font='700 35px '+face;
-    const width=Math.min(448,Math.max(200,zhWidth,c.measureText(en).width));
-    const x=600+(252-width)/2;
-    c.save();
-    c.translate(x-149,1644+extra/2);
-    c.beginPath();c.arc(0,0,103,0,Math.PI*2);
-    c.fillStyle='#ffca5c';c.fill();
-    c.beginPath();c.arc(0,0,96,0,Math.PI*2);
-    c.strokeStyle='#fffdf3';c.lineWidth=7;c.stroke();c.clip();
-    c.drawImage(portrait,-169,-111,338,338);
+    // Commemorative stamp with a tilted perforated edge and a cancellation.
+    const {zh,en}=book.epithet,cy=1644+extra/2;
+    c.save();c.translate(852,cy);c.rotate(.082);
+    c.beginPath();c.moveTo(-109,-109);
+    for(let i=0;i<4;i++){
+      for(let j=0;j<10;j++){
+        const x=-109+(j+.5)*21.8;
+        c.arc(x,-109,5.7,Math.PI,0,true);
+      }
+      c.lineTo(109,-109);c.rotate(Math.PI/2)
+    }
+    c.closePath();c.save();c.shadowColor='#77483261';c.shadowOffsetY=6;c.shadowOffsetX=3;c.shadowBlur=9;
+    c.fillStyle='#fffef6';c.fill();c.restore();
+    c.strokeStyle='#c0987a';c.lineWidth=1.7;c.stroke();
+    c.beginPath();c.rect(-92,-92,184,184);c.clip();
+    c.drawImage(portrait,-146,-99,292,292);c.restore();
+    c.save();c.translate(720,cy+58);c.rotate(-.16);
+    c.beginPath();c.arc(0,0,45,0,Math.PI*2);c.fillStyle='#fff4e5c7';c.fill();c.strokeStyle='#172e69';c.lineWidth=3.4;c.globalAlpha=.8;
+    for(const r of [46,37]){c.beginPath();c.arc(0,0,r,0,Math.PI*2);c.stroke()}
+    for(let y=-11;y<19;y+=11){
+      c.beginPath();c.moveTo(43,y);c.bezierCurveTo(65,y-21,76,y+19,105,y-2);c.stroke();
+    }
+    type(s.year,0,9,24,64,900,'center','#172e69',mono);
     c.restore();
-    type('年度称号',x,1725,36,200,800,'left','#735141');
-    pixel(c,'star',x+165,1695,5);
-    type(zh,x,1816,75,445,1000);
-    type(en,x,1871,35,448,700,'left','#5d5971');
+    pixel(c,'star',242,cy-98,5.5);
+    type('年 度 称 号',298,cy-64,36,194,800,'left','#855130');
+    // Leave a clear gutter before the postmark. Wrap unusually long translations
+    // inside the same five rows, without changing the length of the receipt.
+    const measure=text=>c.measureText(text).width;
+    c.font='650 33px '+face;
+    const wrap=measure(en)>412;
+    type(zh,238,cy+(wrap?17:36),wrap?74:89,415,1000);
+    if(wrap){
+      const words=en.split(' ');
+      c.font='650 33px '+face;
+      const pairs=words.slice(1).map((_,i)=>[words.slice(0,i+1).join(' '),words.slice(i+1).join(' ')]);
+      const widest=pair=>Math.max(...pair.map(measure));
+      const lines=pairs.sort((a,b)=>widest(a)-widest(b))[0];
+      lines.forEach((text,i)=>type(text,241,cy+62+38*i,33,412,650,'left','#5d5971'));
+    }else{
+      type(en,241,cy+98,39,412,650,'left','#5d5971');
+    }
     rule(1644+extra);
   }
+  if(!scene)return canvas;
   // 2/3 of the 9 px QR module is 6 whole pixels, including its quiet zone.
   c.save();c.translate(200,roller-30);c.scale(2/3,2/3);c.translate(0,-canvas.height);
   type('bot learn',96,canvas.height-289,65,480,1000,'left',ink);
@@ -236,51 +260,43 @@ async function showResult(prop){
   const receipt=element('canvas','receipt'),facts=printFacts(),portrait=titlePortrait();
   receipt.setAttribute('role','img');
   receipt.setAttribute('aria-label',printDescription(facts));
-  base.append(rig);desk.append(base,slot);prop.append(desk);
+  base.append(rig);desk.append(base,slot);
+  // Mount the platen and the finished slip together so both start in the same frame.
+  const pending=document.createComment('printing');
+  prop.append(pending);
   if(portrait)await portrait.decode();
-  if(!desk.isConnected)return;
+  if(!pending.isConnected)return;
   const artwork=drawPrint(facts,portrait);
   // Crop from the serrated edge to the lip of the roller in poster coordinates.
-  receipt.width=920;receipt.height=artwork.height-490-422-2;
+  // Stop below the last rule. The invitation and QR belong only on the shared PNG.
+  receipt.width=920;receipt.height=artwork.height-2500+1644+55-422;
+  prop.parentElement.style.setProperty('--paper-ratio',receipt.width/receipt.height);
   receipt.getContext('2d').drawImage(artwork,-140,-422);
-  slot.append(receipt);
-  bindPaperFeed(prop,desk,receipt);
+  slot.append(receipt);pending.replaceWith(desk);
+  bindPaperFeed(prop,desk);
+  rememberResult();
 }
 
-// The native scroll surface supplies touch inertia and trackpad deltas. Its
-// only moving visual is the paper, clipped at the fixed edge of the platen.
-function bindPaperFeed(prop,desk,receipt){
-  const scroll=element('div','paper-scroll'),hint=element('button','feed-guide');
+// Start at the fully printed position. The entrance animation is decorative:
+// no-motion readers get the entire ticket immediately. Rewind is optional.
+function bindPaperFeed(prop,desk){
+  const scroll=element('div','paper-scroll'),hint=element('button','feed-guide','重新出纸 ↓');
   scroll.tabIndex=0;
   scroll.setAttribute('role','region');
-  scroll.setAttribute('aria-label','年度打印单，上下滚动控制进纸和退纸');
-  hint.append(element('i',''),element('span','wheel-tip','滚动查看完整单据'),element('span','touch-tip','上滑查看完整单据'));
+  scroll.setAttribute('aria-label','年度打印单，上下滚动可收回或送出单据');
+  hint.hidden=true;
   prop.append(scroll);scroll.append(hint);
-  // Stop at the divider below the third fact. Leave a paper edge even at full rewind.
-  const initial=970/receipt.height,lip=0.045;
   const range=()=>scroll.scrollHeight-scroll.clientHeight;
-  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let lastTop=0;
+  scroll.scrollTop=range();
   function move(){
-    const top=scroll.scrollTop;
-    const printed=lip+(1-lip)*clamp(top/range(),0,1);
-    receipt.style.setProperty('--unprinted',(1-printed)*100+'%');
-    desk.style.setProperty('--travel',Math.round(printed*receipt.height)+'px');
-    hint.style.setProperty('--guide',.3003+printed*receipt.height/receipt.width*.36);
-    hint.hidden=printed>initial+.01;
-    if(top!==lastTop){
-      receipt.classList.remove('starting');
-      hint.classList.remove('starting');
-    }
-    lastTop=top;
+    const rewind=1-scroll.scrollTop/Math.max(1,range());
+    desk.style.setProperty('--rewind',clamp(rewind,0,1));
+    hint.hidden=rewind<.22;
   }
-  scroll.scrollTop=range()*(initial-lip)/(1-lip);
-  move();
-  receipt.classList.add('starting');hint.classList.add('starting');
   scroll.addEventListener('scroll',move);
   hint.onclick=()=>{
     scroll.focus({preventScroll:true});
-    scroll.scrollTo({top:range(),behavior:reduced?'instant':'smooth'});
+    scroll.scrollTo({top:range(),behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
   };
 }
 

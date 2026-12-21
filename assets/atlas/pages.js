@@ -1,5 +1,14 @@
 // Keep the story order from the author. Missing photos are normal.
 const coverButton=$('openBook'),buttons=document.querySelector('article .buttons');
+// Only remember that this report has been seen. Offline file viewers can deny storage.
+const resultKey='botlearn:yearbook:seen:__ATLAS_RESULT_ID__';
+let resultSeen=false;
+try{resultSeen=localStorage.getItem(resultKey)==='1'}catch{}
+function rememberResult(){
+  if(resultSeen)return;
+  resultSeen=true;
+  try{localStorage.setItem(resultKey,'1')}catch{}
+}
 function atlasControls(t,start,end){
   const label=muted?'取消静音':'静音';
   $('mute').title=label;
@@ -28,6 +37,11 @@ function bindAtlasControls(){
   $('mute').onclick=()=>{
     muted=!muted;
     if(muted)stop();else play();
+  };
+  $('jumpResult').onclick=()=>{
+    document.body.classList.add('instant-result');
+    go(last);
+    $('read').focus({preventScroll:true});
   };
   $('prev').onclick=()=>go(pos-1);
   $('read').onclick=()=>pos===last?openPoster():go(pos+1);
@@ -86,6 +100,8 @@ function mascot(){
 function atlasPage(t,n){
   const kind=n?(t.scene||"first"):"cover",prop=$('prop'),v=t.art==='stat'||kind==='assistant'?t.items[0].value:'';
   document.body.dataset.kind=kind;
+  if(n!==last)document.body.classList.remove('instant-result');
+  $('jumpResult').hidden=!resultSeen||n===last;
   document.body.classList.toggle('on-cover',!n);
   $('rail').setAttribute('aria-valuenow',n);
   [...$('rail').children].forEach((segment,i)=>segment.classList.toggle('filled',i<n));

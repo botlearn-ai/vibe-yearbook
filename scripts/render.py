@@ -5,6 +5,7 @@ import base64
 import binascii
 import calendar
 import datetime as dt
+import hashlib
 import json
 import os
 from html.parser import HTMLParser
@@ -331,6 +332,10 @@ def render_html(template, stats, story):
     template = template[:pos] + CSP + template[pos:]
     data = json.dumps([stats, story], ensure_ascii=True, allow_nan=False, separators=(",", ":"))
     data = data.replace("<", r"\u003c").replace(">", r"\u003e").replace("&", r"\u0026")
+    if "__ATLAS_RESULT_ID__" in template:
+        # Scope the local completion flag to this public report, even on shared demo URLs.
+        report_id = hashlib.sha256(data.encode("ascii")).hexdigest()[:24]
+        template = template.replace("__ATLAS_RESULT_ID__", report_id)
     return template.replace(MARKER, data)
 
 

@@ -27,7 +27,8 @@ class AtlasTests(unittest.TestCase):
         self.assertIn('role="progressbar"', html)
         self.assertIn("function drawPrint", html)
         self.assertIn("bindPaperFeed", html)
-        self.assertIn("滚动查看完整单据", html)
+        self.assertNotIn("滚动查看完整单据", html)
+        self.assertIn("重新出纸", html)
         self.assertIn("保存分享海报", html)
         self.assertIn("复制图片", html)
         self.assertIn("保存图片", html)
@@ -111,6 +112,19 @@ class AtlasTests(unittest.TestCase):
             self.assertIn("const firstWork='data:image/png;base64,", html)
             with self.assertRaises(ValueError):
                 render.assemble(render.select_template(story, "show"), self.stats, story, first_work=png)
+
+    def test_result_bookmark_is_scoped_to_the_report(self):
+        story = render.validate_story(self.raw, self.stats["year"])
+        path = render.select_template(story, "atlas")
+
+        def bookmark(data):
+            html = render.assemble(path, self.stats, data)
+            return html.split("botlearn:yearbook:seen:", 1)[1].split("'", 1)[0]
+
+        key = bookmark(story)
+        self.assertRegex(key, r"^[0-9a-f]{24}$")
+        self.assertEqual(key, bookmark(story))
+        self.assertNotEqual(key, bookmark(dict(story, title="另一份报告")))
 
     def test_display_name_uses_public_field_checks(self):
         for name in ("long" * 6, "/Users/private", "contact@example.com"):
