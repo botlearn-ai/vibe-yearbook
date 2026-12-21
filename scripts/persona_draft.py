@@ -6,13 +6,13 @@ analyze.py, in the same order. It stays in the private work folder. Read it, cut
 should not be shared, then render. It is a starting point, not a finished yearbook.
 """
 import argparse
-from collections import Counter
 import json
 from pathlib import Path
 import re
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from persona import last_clause  # noqa: E402
 from render import SENSITIVE  # noqa: E402
 
 def lines(paths):
@@ -80,6 +80,8 @@ def main():
               or [{"date": stats["last"], "fact": "统计截止日。"}]}
         if quote:
             ch["quote"] = quote[:80]
+        if quote and key in ("opener", "ending", "followup", "catchphrase", "firstMessage") and len(quote) <= 16:
+            ch["headline"] = quote
         if note:
             ch["note"] = note[:240]
         chapters.append(ch)
@@ -123,7 +125,7 @@ def main():
     if "longestSession" in cards:
         c = cards["longestSession"]
         span = f"前后跨了 {c['spanDays']} 天" if c["spanDays"] > 1 else f"前后 {c['hours']:g} 小时"
-        page("longestSession", "最长的一场对话", f"{c['value']} 轮，\n你们一直聊到做完", f"{c['value']} 轮",
+        page("longestSession", "最长的一场对话", "这场对话聊了多久？", f"{c['value']} 轮",
              f"和 {c['runtime']} 来回 {c['value']} 轮，{span}。", f"{c['value']} 轮，{span}。", session_facts(c["refs"][0]))
     if "busiestDay" in cards:
         c = cards["busiestDay"]
@@ -139,64 +141,77 @@ def main():
         page("peakHour", "最常开口的时段", f"{c['value']}，\n是你最常开口的时候", c["value"],
              f"一天里你在 {c['value']} 这一小时发得最多，全年 {c['messages']} 条。", f"全年 {c['messages']} 条。", [])
 
-    # Most repeated short whole messages, stated outright.
-    shorts, first_seen = Counter(), {}
-    for f in a.files:
-        for line in f.open(encoding="utf-8-sig"):
-            r = json.loads(line)
-            if not r["ts"].startswith(str(year)):
+    # Start with a scene the editor can verify. Private drafts never opt quotes into posters.
+    discoveries = data.get("discoveries", [])
+    chosen = set()
+    for lead in discoveries:
+        kind = lead["kind"]
+        if kind in chosen or kind not in ("opener", "ending", "followup"):
+            continue
+        examples = [row(ref) for ref in lead["refs"]]
+        if not all(examples):
+            continue
+        first = examples[0]["text"]
+        phrase = last_clause(first) if kind == "ending" else " ".join(first.split())
+        if not 2 <= len(phrase) <= 16 or not clean(phrase, 16) or any(
+                ch.get("quote", "").casefold() == phrase.casefold() for ch in chapters):
+            continue
+        n = lead["messages"]
+        if kind == "opener":
+            section, title, value = "你的开场白", "你习惯这样开场。", f"{n} 场"
+            detail = f"{n} 场对话以这句话开头，分布在 {lead['days']} 天。"
+        elif kind == "ending":
+            section, title, value = "藏在长句里的口头禅", "你常用这句话收尾。", f"{n} 条"
+            detail = f"{lead['sessions']} 场对话里，有 {n} 条消息以这个短句结尾。"
+        else:
+            if not re.fullmatch(r"好了|可以了|就这样|收工[了啦]?|搞定[了啦]?|晚安|done|all done", phrase, re.I):
                 continue
-            t = re.sub(r"\s+", " ", r["text"]).strip()
-            if 2 <= len(t) <= 12 and not SENSITIVE.search(t):
-                shorts[t.casefold()] += 1
-                first_seen.setdefault(t.casefold(), (t, r["ts"][:10]))
-    top = [k for k, n in shorts.most_common(5) if n > 1]
-    if top:
-        word, n = first_seen[top[0]][0], shorts[top[0]]
-        rest = "、".join(f"「{first_seen[k][0]}」" for k in top[1:])
-        page("catchphrase", "你说得最多的话", f"「{word}」，\n你说了 {n} 次", f"{n} 次",
-             f"这一年你对 AI 说得最多的是「{word}」。" + (f"排在后面的是{rest}。" if rest else ""),
-             f"「{word}」{n} 次。", [(first_seen[top[0]][1], f"第一次说「{word}」。")], word,
-             "只统计 12 个字以内、整条一模一样的消息。")
+            section, title, value = "说完这句话以后", "说完就聊完了吗？", f"{lead['followedWithin10m']} 次"
+            detail = f"你单独发过 {n} 次「{phrase}」，其中 {lead['followedWithin10m']} 次，没过十分钟你就接着聊了。"
+            examples = [row(ref) for pair in lead["examples"] for ref in pair]
+        facts = [(e["ts"][:10], clean(e["text"], 110) or detail) for e in examples if e]
+        page(kind, section, title, value, detail, detail, facts, phrase)
+        chapters[-1]["shareDefault"] = False
+        chosen.add(kind)
 
-    for t in data.get("traits", [])[:3]:
-        value = f"{t['value']}{'%' if t['unit'] == '%' else ' ' + t['unit']}"
-        page(t["key"], "你的特别之处", f"{t['name']}", value, f"{t['what']}是 {value}，参考线是 {t['line']}{'%' if t['unit'] == '%' else ' ' + t['unit']}。",
-             f"{t['what']}：{value}。", [], "", "参考线是初始值，不是和别人比出来的。")
+    if not chosen and "catchphrase" in cards:
+        card = cards["catchphrase"]
+        r = row(card["refs"][0])
+        word = " ".join(r["text"].split()) if r else ""
+        if 2 <= len(word) <= 12 and clean(word, 12):
+            n = card["value"]
+            page("catchphrase", "你说得最多的话", f"你对 AI 说过 {n} 次。", f"{n} 次",
+                 f"这句话出现在 {card['sessions']} 场对话里。", f"「{word}」{n} 次。",
+                 [(r["ts"][:10], f"第一次说「{word}」。")], word)
+            chapters[-1]["shareDefault"] = False
+
     team = data.get("agents") or {}
     if team:
         crew = team["agents"]
-        names = "、".join(x["name"] for x in crew)
         chapters.append({
             "section": "不同 AI 的分工", "art": "agents", "mood": "drive",
             "title": f"{len(crew)} 款 AI，\n各有各的活儿"[:54],
-            "body": (f"{names}都在用。{team['activeDays']} 个活跃日里，有 {team['sharedDays']} 天你用过不止一款 AI。"
-                     + "".join(f"{x['name']} 接了 {pct(x['share'])}。" for x in crew))[:240],
+            "body": (f"{team['activeDays']} 个活跃日里，有 {team['sharedDays']} 天你用过不止一款 AI。"
+                     + "".join(f"{x['name']} 收到 {x['standout'][0]['messages']} 条提到{x['standout'][0]['name']}的消息。"
+                               for x in crew[:2] if x.get("standout")))[:240],
             "items": [{"name": x["name"][:32], "value": pct(x["share"]),
                        "detail": (f"{x['messages']:,} 条、{x['sessions']} 场对话、{x['activeDays']} 个活跃日。"
                                   + (f"最多的是「{label(x['topProjects'][0]['project'])}」。" if x["topProjects"] else ""))[:140]}
                       for x in crew[:6]],
             "evidence": [{"date": x["first"], "fact": f"第一次用 {x['name']}。"[:220]} for x in crew[:6]]})
-        for x in crew:
-            tops = "、".join(f"「{label(t['project'])}」{t['messages']} 条" for t in x["topProjects"])
-            page(x["name"], x["name"], f"{x['name']}，\n你交给它的活儿", pct(x["share"]),
-                 (f"在 {x['name']} 这里，你最常做的是{tops}。消息中位数 {x['medianChars']:g} 个字，"
-                  f"平均一场 {x['turnsPerSession']:g} 轮，{pct(x['checkShare'])} 的对话里你要过测试、截图或验收。"),
-                 f"{x['messages']:,} 条，{x['first']} 到 {x['last']}。",
-                 session_facts(x["topProjects"][0]["ref"], 3) if x["topProjects"] else [])
-    if "stubborn" in cards:
+    if not chosen and "stubborn" in cards:
         c = cards["stubborn"]
         r = row(c["refs"][0])
-        page("stubborn", "让助手反复修改", f"{c['value']} 场对话，\n你没让问题糊弄过去", f"{c['value']} 场",
-             "不对就说不对，一直改到对为止。", f"{c['value']} 场对话里出现了「不对、重来、再改」这类话。",
+        page("stubborn", "让助手反复修改", f"{c['value']} 场对话，\n你请 AI 再改一版", f"{c['value']} 场",
+             "你用过「不对」「重来」或「再改」这样的说法。", f"{c['value']} 场对话里出现了「不对、重来、再改」这类话。",
              [(r["ts"][:10], "第一次在对话里说「不对、重来」这类话。")] if r else [], clean(r and r["text"], 60))
 
     draft = {
-        "title": f"我的 {year}\nVibe Coding 年度总结", "subtitle": "这一年我和 AI 一起做了哪些事。每一个数字，都对应一段真实的对话。",
+        "title": f"我的 {year}\nVibe Coding 年度总结", "subtitle": "今年你用 AI 做了哪些事？",
         "scope": (f"{year} 年按 UTC+8 统计，本机 {len(stats['runtimes'])} 款助手共 {stats['messages']:,} 条本人消息、"
                   f"{stats['sessions']:,} 场对话、{stats['activeDays']} 个活跃日。数据卡按 references/persona.md 计算，"
                   "未读 AI 回复。这是自动生成的待审草稿。")[:700],
-        "closing": "明年见。", "takeaway": "数字只是入口。点开每一页，看看它说得对不对。",
+        "closing": "明年见。", "takeaway": "还记得今年第一次找 AI 帮忙是为了什么吗？",
         "chapters": chapters}
     a.out.parent.mkdir(parents=True, exist_ok=True)
     a.out.write_text(json.dumps(draft, ensure_ascii=False, indent=2), encoding="utf-8")

@@ -23,16 +23,19 @@ class AtlasTests(unittest.TestCase):
         for marker in ("__ART_", "__ATLAS_", "__YEARBOOK_"):
             self.assertNotIn(marker, html)
         self.assertIn("data:image/webp;base64,", html)
+        mark = (render.ASSETS / "atlas/botlearn.png").read_bytes()
+        self.assertEqual(html.count(base64.b64encode(mark).decode("ascii")), 1)
         self.assertIn("const firstWork=''", html)
         self.assertIn('role="progressbar"', html)
         self.assertIn("function drawPrint", html)
         self.assertIn("bindPaperFeed", html)
-        self.assertIn("滚动查看完整单据", html)
+        self.assertNotIn("滚动查看完整单据", html)
+        self.assertIn("重新出纸", html)
         self.assertIn("保存分享海报", html)
         self.assertIn("复制图片", html)
         self.assertIn("保存图片", html)
         self.assertIn("paper-feed", html)
-        self.assertIn("年度打印单", html)
+        self.assertIn("年度小票", html)
         self.assertNotIn("生成长图", html)
         self.assertNotIn("重新选择", html)
         self.assertNotIn("showChoices", html)
@@ -90,13 +93,32 @@ class AtlasTests(unittest.TestCase):
         html = render.assemble(template, stats, story)
         for art in ("growth", "promises", "epithet"):
             self.assertIn('"scene":"' + art + '"', html)
-        for key in ("slate", "thanks"):
+        for key in ("slate", "thanks", "board-book", "board-note"):
             data = (render.ASSETS / "atlas" / (key + ".webp")).read_bytes()
             self.assertEqual(html.count(base64.b64encode(data).decode()), 1)
         for art in ("stat", "records"):
             self.assertEqual(render.atlas_scene(dict(art=art, section="Codex"), 1, None), "assistant")
             favourite = dict(art=art, section="年度爱用 Agent", items=[{"name": "Kimi CLI", "value": "Kimi CLI"}])
             self.assertEqual(render.atlas_scene(favourite, 1, None), "assistant")
+
+    def test_blank_boards_are_shared_and_only_embedded_when_needed(self):
+        story = render.validate_story(self.raw, self.stats["year"])
+        chapter = story["chapters"][0]
+        chapters = [dict(chapter, art="agents")] + [
+            dict(chapter, art="stat", section=tool) for tool in ("Claude Code", "Codex")]
+        html = render.assemble(render.select_template(story, "atlas"), self.stats, dict(story, chapters=chapters))
+        for name in ("clip", "stats", "book", "note"):
+            data = (render.ASSETS / "atlas" / ("board-" + name + ".webp")).read_bytes()
+            self.assertEqual(html.count(base64.b64encode(data).decode()), int(name in ("clip", "stats")))
+
+    def test_timed_notes_share_art_with_plans(self):
+        timed = dict(art="records", section="调整", title="改完再看", items=[{"name": "00:11"}, {"name": "00:15"}])
+        self.assertEqual(render.atlas_scene(timed, 2, None), "moments")
+        timed["items"][1]["name"] = "25:61"
+        self.assertNotEqual(render.atlas_scene(timed, 2, None), "moments")
+        html = render.atlas_template("__ATLAS_PROPS__", None, {"promises", "moments"})
+        art = (render.ASSETS / "atlas/board-note.webp").read_bytes()
+        self.assertEqual(html.count(base64.b64encode(art).decode()), 1)
 
     def test_first_work_is_opt_in(self):
         story = render.validate_story(self.raw, self.stats["year"])
@@ -113,6 +135,19 @@ class AtlasTests(unittest.TestCase):
             self.assertIn("const firstWork='data:image/png;base64,", html)
             with self.assertRaises(ValueError):
                 render.assemble(render.select_template(story, "show"), self.stats, story, first_work=png)
+
+    def test_result_bookmark_is_scoped_to_the_report(self):
+        story = render.validate_story(self.raw, self.stats["year"])
+        path = render.select_template(story, "atlas")
+
+        def bookmark(data):
+            html = render.assemble(path, self.stats, data)
+            return html.split("botlearn:yearbook:seen:", 1)[1].split("'", 1)[0]
+
+        key = bookmark(story)
+        self.assertRegex(key, r"^[0-9a-f]{24}$")
+        self.assertEqual(key, bookmark(story))
+        self.assertNotEqual(key, bookmark(dict(story, title="另一份报告")))
 
     def test_display_name_uses_public_field_checks(self):
         for name in ("long" * 6, "/Users/private", "contact@example.com"):
@@ -142,6 +177,37 @@ class AtlasTests(unittest.TestCase):
         for text in ["字"*27, "test@example.com", "/Users/private"]:
             with self.assertRaises(ValueError):
                 render.validate_story(dict(self.raw, posterLine=text), self.stats["year"])
+
+    def test_headline_keeps_the_underlying_value(self):
+        chapter = dict(self.raw["chapters"][0], headline="你先理解一下")
+        def parse(text):
+            raw = dict(self.raw, chapters=[dict(chapter, headline=text)])
+            return render.validate_story(raw, self.stats["year"])["chapters"][0]
+        item = parse(chapter["headline"])
+        self.assertEqual(item["headline"], chapter["headline"])
+        self.assertEqual(item["items"][0]["value"], "00:12")
+        for text in ("", None, "测"*17, "a@example.com", "两\n行"):
+            with self.assertRaises(ValueError):
+                parse(text)
+
+    def test_receipt_has_tool_symbols_without_an_agent_page(self):
+        tools = render.atlas_template("__ATLAS_TOOLS__", None, {"calendar"})
+        self.assertIn('id="tool-claudecode"', tools)
+        self.assertIn('id="tool-codex"', tools)
+
+    def test_receipt_counts_require_reviewed_integer_fields(self):
+        def project(counts, **flags):
+            chapter = dict(self.raw["chapters"][0], shareCounts=counts, **flags)
+            return render.validate_story(dict(self.raw, chapters=[chapter]), self.stats["year"])["chapters"][0]
+        counts = {"checkIn": 4, "spacing": 12, "multiToolDays": 3}
+        self.assertEqual(project(counts, shareDefault=True)["shareCounts"], counts)
+        for flags in ({}, {"shareDefault": False}):
+            with self.assertRaises(ValueError):
+                project(counts, **flags)
+        for invalid in ([], {}, {"unknown": 3}, {"spacing": True}, {"spacing": "raw quote"},
+                        {"checkIn": 0}, {"multiToolDays": 367}, {"spacing": -1}):
+            with self.assertRaises(ValueError):
+                project(invalid, shareDefault=True)
 
     def test_share_projection(self):
         chapter = dict(self.raw["chapters"][0], shareText="这一天我做了点什么。", shareDefault=True)

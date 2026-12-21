@@ -13,7 +13,7 @@ const scenes=list.map((t,i)=>{
 const el=$('wave'), modal=$('dialog'), stage=document.querySelector('main');
 const readerMode=typeof atlasControls==='function';
 const series=s.days.slice(s.days.findIndex(n=>n>0),s.days.length-[...s.days].reverse().findIndex(n=>n>0));
-let pos=-1,time=0,anchor=0,running=false,muted=readerMode,auto=!readerMode,resumeAfter=false,seq=0,frame=0;
+let pos=-1,time=0,anchor=0,running=false,muted=false,auto=!readerMode,resumeAfter=false,seq=0,frame=0;
 let audio,score,mp3,buffer,decoding,external=!!book.music,noticeID,clockSource;
 const ratio=()=>external?(buffer?.duration||book.music.seconds)/duration:1;
 const clock=()=>clockSource?clockSource.currentTime:performance.now()/1000;
@@ -153,6 +153,8 @@ function go(n){
   n=clamp(n,0,last);
   if(auto)change(()=>{time=scenes[n].start;draw(n)});
   else draw(n);
+  // Start Web Audio on the first manual turn. The cover and deep links only draw.
+  if(readerMode && n>0 && !muted && !running && !document.hidden)play();
 }
 function replay(){stop();auto=true;time=0;draw(0);play()}
 function sheet(name){
@@ -365,7 +367,7 @@ function poster(){
 modal.addEventListener('close',()=>{
   if(modal.open)return;
   const resume=resumeAfter;resumeAfter=false;
-  if((resume||readerMode&&!muted)&&!document.hidden)play();
+  if((resume||readerMode&&audio&&!muted)&&!document.hidden)play();
 });
 $('close').onclick=()=>modal.close();modal.onclick=e=>{if(e.target===modal)modal.close()};
 $('go').onclick=()=>{
@@ -429,7 +431,7 @@ window.addEventListener('keydown',e=>{
 });
 document.addEventListener('visibilitychange',()=>{if(document.hidden){resumeAfter=false;stop()}});
 if(el)window.addEventListener('resize',resize);
-document.title=readerMode?'bot learn '+s.year+' Vibe Coding 年度总结':book.title.replace(/\n/g,'')+' · '+s.year+' Vibe Yearbook';
+document.title=readerMode?'BotLearn '+s.year+' Vibe Coding 年度总结':book.title.replace(/\n/g,'')+' · '+s.year+' Vibe Yearbook';
 document.body.classList.toggle('demo',book.demo);$('year').textContent=s.year;
 if($('who')&&book.owner){
   $('ownerName').textContent=book.owner.name;$('ownerName').hidden=false;

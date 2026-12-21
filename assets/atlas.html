@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,noarchive">
-<title>Vibe Coding 年度总结</title>
+<title>BotLearn Vibe Coding 年度总结</title>
+<link id="brandIcon" rel="icon" type="image/png" href="__ATLAS_BRAND__">
 <style>
 __ATLAS_style.css__
 __ATLAS_cover.css__
@@ -13,6 +14,7 @@ __ATLAS_cover.css__
 <body class="on-cover"><svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
 <path id="star" d="M12 0Q13 13 24 15Q13 16 12 30Q11 17 0 15Q11 13 12 0" fill="currentColor"/>
 <path id="arrow" d="M4 12h16m-7-7 7 7-7 7"/></defs></svg>
+__ATLAS_TOOLS__
 <div id="intro"><section class="press" aria-label="打字机封面" data-phase="0">
   <div class="extension"></div>
   <div class="desk">
@@ -22,7 +24,7 @@ __ATLAS_cover.css__
     <img class="plate" alt="按下回车键，报告打印到一半" src="__ART_2__">
     <img class="plate" alt="小票停在第一句请求中间，Atlas 把手移到两旁" src="__ART_3__">
       <div class="slot"><div class="imprint"><div class="stock">
-        <div class="ticket-header"><b>BOTLEARN</b><span class="activity"></span><span class="period"></span></div>
+        <div class="ticket-header"><b><img class="brand-mark" alt="">BotLearn</b><span class="activity"></span><span class="period"></span></div>
         <div class="illustration">
           <svg viewBox="0 0 112 36" shape-rendering="crispEdges" aria-hidden="true">
             <g fill="#273158" id="pixel-star"><path d="M2 0h1v2h2v1H3v2H2V3H0V2h2z"/></g>
@@ -48,7 +50,7 @@ __ATLAS_cover.css__
   <div class="opening" inert>
     <div class="eyear"><em>我的</em><b id="pressYear"></b><span>VIBE<br>CODING</span><svg viewBox="0 0 24 30" aria-hidden="true"><use href="#star"/></svg></div>
     <h1>年度总结</h1>
-    <p><b class="recipient"></b><span id="greeting">这是你和 AI 的这一年。</span></p>
+    <p><b class="recipient"></b><span id="greeting">还记得今年做的第一个项目吗？</span></p>
     <div class="read">
       <button type="button" id="openBook" class="begin">翻开我的年报 <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#arrow"/></svg></button>
     </div>
@@ -57,13 +59,16 @@ __ATLAS_cover.css__
 </section>
 <span id="sample">虚构示例</span></div><div id="app">
 <header>
-<div class="brand"><strong>bot learn</strong> <span id="year"></span> Vibe Coding 年度总结<span id="demo">虚构示例</span></div>
-<button id="mute" type="button" aria-label="取消静音" title="取消静音">
+<div class="brand"><strong><img class="brand-mark" alt="">BotLearn</strong> <span id="year"></span> <span class="report-name">Vibe Coding 年度总结</span><span id="demo">虚构示例</span></div>
+<div class="reader-tools">
+<button id="jumpResult" type="button" hidden>
+<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 3l2.5 2 2.5-2L12 5l2.5-2L17 5l2.5-2v18L17 19l-2.5 2-2.5-2-2.5 2L7 19l-2.5 2zM8.5 10h7m-7 4H13"/></svg>查看结果</button>
+<button id="mute" type="button" aria-label="静音" title="静音">
 <svg viewBox="0 0 24 24" aria-hidden="true">
   <path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor" stroke-width="1.5"/>
   <path class="quiet" d="m16.5 9.5 5 5m0-5-5 5"/>
   <path class="audible" d="M15.5 9a4.5 4.5 0 0 1 0 6M18.4 6a8.3 8.3 0 0 1 0 12"/>
-</svg></button></header>
+</svg></button></div></header>
 <main><div id="scene" aria-hidden="true"></div><article>
 <div id="copy"><div id="rail" role="progressbar" aria-label="阅读进度" aria-valuemin="0"></div>
 <div class="label"><b id="tag"></b><span id="part"></span></div><div id="metric"></div><h1 id="title" tabindex="-1"></h1><p id="body"></p><blockquote id="pull" hidden></blockquote></div>
@@ -78,10 +83,12 @@ __ATLAS_cover.css__
 <script>
 'use strict';
 const [s,book]=JSON.parse(document.getElementById('data').textContent),$=id=>document.getElementById(id),fmt=n=>n.toLocaleString('zh-CN'),pad=n=>String(n).padStart(2,'0');
+// Share the embedded course mark across the tab, ticket, header and poster.
+for(const mark of document.querySelectorAll('.brand-mark'))mark.src=$('brandIcon').href;
 const arts=['calendar','voice','mix','ticket','record','compare','shelf','quiz','records','stat','agents','epithet','growth','promises'];
 const list=[{section:'封面',title:book.title,body:book.subtitle,art:'ticket'},
  ...book.chapters.map((c,i)=>({...c,section:c.section||'故事 '+(i+1),art:arts.includes(c.art)?c.art:'ticket'}))];
-list.push({scene:'print',section:'年度打印单',title:'这一年，\n打印好了。',body:book.posterLine?.replace('，','，\n')||'把这一年和 AI 一起做过的事，留在这张打印单上。'});
+list.push({scene:'print',section:'年度小票',title:'你的年报做好了。',body:printLines().join('\n')});
 const ink='#102962',pap='#fff8e9',red='#ff7553',nums=Object.entries(s.runtimes).sort((a,b)=>b[1]-a[1]),peak=Math.max(...s.days),norm=n=>Math.log(1+n)/Math.log(1+peak);
 const firstWork='__ATLAS_PICTURE__';
 function breakLines(txt,len,max){let a=Array.from(txt.replace(/\s+/g,' ')),l=[];while(a.length&&l.length<max)l.push(a.splice(0,len).join(''));if(a.length)l[l.length-1]=l[l.length-1].slice(0,-1)+'…';return l}
@@ -96,7 +103,7 @@ __ATLAS_cover.js__
 // Optional section links for reviewing a long report. Normal reads start at the press.
 function openChapter(){
   const match=/^#chapter-(\d+)$/.exec(location.hash);
-  if(match&&Number(match[1])<=last)go(Number(match[1]));
+  if(match&&Number(match[1])<=last)draw(Number(match[1]));
 }
 window.addEventListener('hashchange',openChapter);
 openChapter();

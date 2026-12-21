@@ -71,6 +71,7 @@ class Event:
     go: bool = False
     thanks: int = 0
     flags: tuple = ()
+    ending: bytes = None
 
     @property
     def day(self):
@@ -169,6 +170,7 @@ def load(inputs, year, zone, aliases=None, brief=None):
                         seen.add(key)
                         simple = re.sub(r"\s+", " ", text).casefold()
                         short = digest(simple) if 2 <= len(simple) <= 50 else None
+                        ending = persona.last_clause(text)
                         cues = tuple(k for k, rx in PATTERNS.items() if rx.search(text))
                         if brief is not None:
                             match = [k for k, rx in EXTRA.items() if rx.search(text)]
@@ -178,7 +180,7 @@ def load(inputs, year, zone, aliases=None, brief=None):
                                             f"F{i}:L{n}", persona.size(text),
                                             bool(persona.GO.match(simple)),
                                             len(persona.THANKS.findall(text)),
-                                            persona.flags(text)))
+                                            persona.flags(text), digest(ending) if ending else None))
                     except (ValueError, OverflowError, RecursionError, OSError):
                         counts["bad"] += 1
                 if brief is not None:

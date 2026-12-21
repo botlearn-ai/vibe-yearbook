@@ -46,6 +46,57 @@ def flags(text):
 
 THANKS = re.compile(r"谢谢|多谢|感谢|辛苦|thanks?\b|thank you|\bthx\b", re.I)
 
+
+def last_clause(text):
+    """A short closing clause inside a longer message, not an entire repeated prompt."""
+    if len(text) > 1000 or "```" in text or "<image" in text.lower():
+        return ""
+    body = text.rstrip(" \t\r\n。！？!?.,，~～")
+    parts = re.split(r"[，。！？!?；;,\n]+", body)
+    if len(parts) == 1:
+        # Chinese prompts often use a space in place of punctuation.
+        parts = re.split(r"\s+(?=[㐀-鿿])", body)
+    tail = " ".join(parts[-1].split()).casefold()
+    if len(parts) < 2 or len(body) - len(tail) < 5:
+        return ""
+    return tail if 3 <= len(tail) <= 24 and re.fullmatch(r"[㐀-鿿a-z '’]+", tail) else ""
+
+
+def discoveries(events):
+    """Anonymous leads. Openers, endings and follow-ups are distinct observations."""
+    groups = {k: defaultdict(list) for k in ("opener", "ending", "followup")}
+    previous, following = {}, {}
+    for e in events:
+        prev = previous.get(e.session)
+        if prev is None and e.short and e.size <= 12:
+            groups["opener"][e.short].append(e)
+        if e.ending:
+            groups["ending"][e.ending].append(e)
+        if prev and timedelta(0) < e.at - prev.at <= timedelta(minutes=10):
+            following[prev.source] = e.source
+        if e.short and e.size <= 12:
+            groups["followup"][e.short].append(e)
+        previous[e.session] = e
+    out = []
+    for kind, clusters in groups.items():
+        leads = []
+        for rows in clusters.values():
+            sessions = len({e.session for e in rows})
+            days = len({e.day for e in rows})
+            if sessions < 2 or days < 2 or len(rows) < 3:
+                continue
+            if kind == "ending" and len({e.exact for e in rows}) < 3:
+                continue
+            pairs = [e for e in rows if e.source in following]
+            if kind == "followup" and len(pairs) < 2:
+                continue
+            samples = pairs if len(pairs) < 3 else [pairs[0], pairs[-1]]
+            leads.append(dict(kind=kind, messages=len(rows), sessions=sessions, days=days,
+                              refs=[rows[0].source, rows[-1].source], followedWithin10m=len(pairs),
+                              examples=[[e.source, following[e.source]] for e in samples]))
+        out.extend(sorted(leads, key=lambda x: (-x["sessions"], -x["days"], -x["messages"]))[:4])
+    return out
+
 MIN_MESSAGES, MIN_SESSIONS, MIN_DAYS = 100, 20, 10
 LASTING_DAYS = 3      # A project counts once you came back to it on 3 days.
 PASTE = 3000          # Longer messages are almost always pasted documents or logs.
@@ -266,7 +317,9 @@ def records(events, ids, stats):
 
     thanks = sum(e.thanks for e in events)
     if thanks:
-        card("thanks", "礼貌指数", thanks, "次", [next(e.source for e in events if e.thanks)])
+        hits = [e for e in events if e.thanks]
+        card("thanks", "感谢用语", thanks, "次", list(dict.fromkeys([hits[0].source, hits[-1].source])),
+             messages=len(hits))
     stubborn = {e.session for e in events if "返工与反复" in e.cues}
     if stubborn:
         card("stubborn", "死磕指数", len(stubborn), "场",
@@ -387,4 +440,4 @@ def build(events, ids, stats):
         return {"persona": {"skipped": "没有有效记录。"}, "records": []}
     return {"rules": "references/persona.md", "persona": persona(events, ids, stats),
             "records": records(events, ids, stats), "traits": traits(events),
-            "agents": agents(events, ids)}
+            "agents": agents(events, ids), "discoveries": discoveries(events)}
