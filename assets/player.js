@@ -151,6 +151,7 @@ function change(fn){
 function toggle(){if(running)stop();else play()}
 function go(n){
   n=clamp(n,0,last);
+  if(readerMode&&n===last&&!picked.size)n=last-1;
   if(auto)change(()=>{time=scenes[n].start;draw(n)});
   else draw(n);
 }

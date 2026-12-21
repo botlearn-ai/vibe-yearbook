@@ -1,4 +1,4 @@
-// Keep the story order from the author. Missing photos and missing personas are normal.
+// Keep the story order from the author. Missing photos are normal.
 const coverButton=$('openBook'),buttons=document.querySelector('article .buttons');
 function atlasControls(t,start,end){
   const label=muted?'取消静音':'静音';
@@ -6,16 +6,19 @@ function atlasControls(t,start,end){
   $('mute').setAttribute('aria-label',label);
   $('mute').classList.toggle('muted',muted);
   if(start){
+    $('read').disabled=false;
     $('read').innerHTML=coverButton.innerHTML;
     $('read').className='begin';
     return;
   }
   $('read').className='btn';
-  $('prev').title=pos===1?'返回封面':'上一页';
+  $('prev').title=end?'重新选择':pos===1?'返回封面':'上一页';
   $('prev').setAttribute('aria-label',$('prev').title);
-  $('read').textContent=end?'保存分享海报':'下一页';
+  const choosing=t.scene==='choose';
+  $('read').textContent=end?'保存长图':choosing?'生成长图':'下一页';
   $('read').classList.toggle('forward',!end);
-  const secondary=end?'再看一次':t.persona?'查看四个维度':t.quiz?'猜一猜':t.items?.length>1?'展开详情':'';
+  $('read').disabled=end?!printURL:choosing&&!picked.size;
+  const secondary=end?'再看一次':t.quiz?'猜一猜':t.items?.length>1?'展开详情':'';
   $('go').textContent=secondary;
   $('go').hidden=!secondary;
 }
@@ -28,17 +31,21 @@ function bindAtlasControls(){
     if(muted)stop();else play();
   };
   $('prev').onclick=()=>go(pos-1);
-  $('read').onclick=()=>pos===last?atlasPoster():go(pos+1);
+  $('read').onclick=()=>pos===last?savePrint():go(pos+1);
   document.addEventListener('visibilitychange',()=>{
     if(!document.hidden&&!muted&&!modal.open)play();
   });
 }
 const props=__ATLAS_PROPS__,plates=__ATLAS_PLATES__;
+for(const id of ['d2','d3']){
+  const src=getComputedStyle(document.body).getPropertyValue('--'+id).match(/data:image\/webp;base64,[\w+/=]+/);
+  if(src)plates[id]=src[0];
+}
 // Put dynamic type in the same coordinate system as the painted scene.
 function backdrop(t){
   const scene=$('scene');
   scene.replaceChildren();
-  if(!plates[t.backdrop])return;
+  if(!plates[t.backdrop]||['talk','night'].includes(t.scene))return;
   const stage=element('div','panorama'),image=element('img','environment');
   image.alt='';image.src=plates[t.backdrop];
   if(t.backdrop==='sky'||t.backdrop==='slate'){
@@ -50,11 +57,6 @@ function backdrop(t){
   if(t.backdrop==='slate'){
     const {zh,en}=book.epithet, label=element('div','slate');
     label.append(element('b','',zh),element('em',en.length>24?'long':'',en));
-    stage.append(label);
-  }else if(t.persona){
-    const label=element('div','award'),name=element('span','role',t.persona.name);
-    if(Array.from(t.persona.name).length>9)name.classList.add('long');
-    label.append(element('b','letters',t.persona.code),name);
     stage.append(label);
   }else if(t.backdrop==='voice' && t.quote && t.quote.length<=24){
     const bubble=element('div','speech',t.quote);
@@ -87,7 +89,7 @@ function atlasPage(t,n){
     window.dispatchEvent(new Event('atlas-return'));
   }else if($('read').parentElement!==buttons)buttons.insertBefore($('read'),$('go'));
   $('part').textContent=t.section;
-  const caption=kind==='epithet'?book.epithet.zh+' · '+book.epithet.en:t.persona?t.persona.code+' · '+t.persona.name:kind==='phrase'&&t.quote?.length<=24?t.quote:'';
+  const caption=kind==='epithet'?book.epithet.zh+' · '+book.epithet.en:kind==='phrase'&&t.quote?.length<=24?t.quote:'';
   if(caption){
     prop.setAttribute('role','img');prop.setAttribute('aria-label',caption);
   }else{
@@ -97,11 +99,24 @@ function atlasPage(t,n){
   $('metric').textContent=v;
   $('metric').hidden=!v;
   $('metric').className=v.length>8?'compact':'';
-  $('axes').replaceChildren();
+  $('customize').hidden=true;
+  $('customize').replaceChildren();
   $('pull').hidden=!t.quote||(kind==='phrase'&&t.quote.length<=24);
   backdrop(t);
+  prop.onscroll=null;
+  prop.removeAttribute('tabindex');
+  if(printURL){URL.revokeObjectURL(printURL);printURL=''}
   prop.replaceChildren();
+  prop.scrollTop=0;
+  $('app').classList.remove('dense');
+  $('app').scrollTop=0;
   if(!n)return;
+  if(kind==='choose'||kind==='print'){
+    $('customize').hidden=false;
+    prop.tabIndex=0;
+    if(kind==='choose')showChoices(prop);else showPrint(prop);
+    return;
+  }
   const row=element('div','object');
   prop.append(row);
   if(props[kind]){
@@ -224,12 +239,6 @@ function atlasPage(t,n){
       m.style.rotate=Number(time[2])*6+'deg';
       dial.append(h,m,element('i','pin'));
     }else{dial.append(element('b','clock-value',v||'✦'))}
-  }else if(kind==='persona'){
-    t.items.forEach((item,i)=>{
-      const btn=element('button','axis',t.persona.code[i]+' '+item.name.split('·')[0].trim().replace(/^[A-Z—-]\s*/,''));
-      btn.onclick=()=>{sheet(item.name);add('p',item.detail);if(t.note)add('p',t.note,'sub')};
-      $('axes').append(btn);
-    });
   }else if(kind==='first'){
     row.append(mascot(),element('b','caption','</>'));
   }

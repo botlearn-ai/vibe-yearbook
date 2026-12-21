@@ -66,7 +66,7 @@ __ATLAS_cover.css__
 </svg></button></header>
 <main><div id="scene" aria-hidden="true"></div><article>
 <div id="copy"><div id="rail" role="progressbar" aria-label="阅读进度" aria-valuemin="0"></div>
-<div class="label"><b id="tag"></b><span id="part"></span></div><div id="metric"></div><h1 id="title" tabindex="-1"></h1><p id="body"></p><blockquote id="pull" hidden></blockquote><div id="axes"></div></div>
+<div class="label"><b id="tag"></b><span id="part"></span></div><div id="metric"></div><h1 id="title" tabindex="-1"></h1><p id="body"></p><blockquote id="pull" hidden></blockquote><div id="customize" hidden></div></div>
 <div class="buttons">
 <button id="prev" type="button" aria-label="上一页" title="上一页"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#arrow"/></svg></button>
 <button class="btn" id="read"></button>
@@ -78,10 +78,11 @@ __ATLAS_cover.css__
 <script>
 'use strict';
 const [s,book]=JSON.parse(document.getElementById('data').textContent),$=id=>document.getElementById(id),fmt=n=>n.toLocaleString('zh-CN'),pad=n=>String(n).padStart(2,'0');
-const arts=['calendar','voice','mix','ticket','record','compare','shelf','quiz','persona','records','stat','agents','epithet','growth','promises'];
+const arts=['calendar','voice','mix','ticket','record','compare','shelf','quiz','records','stat','agents','epithet','growth','promises'];
 const list=[{section:'封面',title:book.title,body:book.subtitle,art:'ticket'},
  ...book.chapters.map((c,i)=>({...c,section:c.section||'故事 '+(i+1),art:arts.includes(c.art)?c.art:'ticket'}))];
-if (!list[list.length-1].persona) list.push({section:'尾声',title:book.closing,body:book.takeaway,art:'ticket'});
+list.push({scene:'choose',section:'定制年报',title:'哪些瞬间，\n你想留下？',body:'选出想分享的内容，按年报顺序拼成一张长图。'},
+          {scene:'print',section:'分享年报',title:'你的年度长图，\n准备好了。',body:'滚动查看完整长图。分享前，记得检查个人信息。'});
 const ink='#102962',pap='#fff8e9',red='#ff7553',nums=Object.entries(s.runtimes).sort((a,b)=>b[1]-a[1]),peak=Math.max(...s.days),norm=n=>Math.log(1+n)/Math.log(1+peak);
 const firstWork='__ATLAS_PICTURE__';
 function breakLines(txt,len,max){let a=Array.from(txt.replace(/\s+/g,' ')),l=[];while(a.length&&l.length<max)l.push(a.splice(0,len).join(''));if(a.length)l[l.length-1]=l[l.length-1].slice(0,-1)+'…';return l}

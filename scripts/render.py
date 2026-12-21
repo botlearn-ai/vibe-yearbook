@@ -172,6 +172,11 @@ def validate_story(story, year):
         p = {"title": field(c, "title", 54), "body": field(c, "body", 240),
              "quote": field(c, "quote", 80, True), "note": field(c, "note", 240, True),
              "section": field(c, "section", 64, True), "art": field(c, "art", 64, True)}
+        if "shareText" in c:
+            p["shareText"] = field(c, "shareText", 72)
+        if "shareDefault" in c:
+            require(type(c["shareDefault"]) is bool, "shareDefault 需要布尔值")
+            p["shareDefault"] = c["shareDefault"]
         if "bars" in c:
             require(type(c["bars"]) is int and 2 <= c["bars"] <= 12, "bars 应为 2 至 12 的整数")
             p["bars"] = c["bars"]
@@ -341,7 +346,7 @@ def select_template(story, theme=None, custom=None):
 
 # Decide once, before bundling, so an offline report carries only its own props.
 ATLAS_PROPS = frozenset(("calendar", "daily", "clock", "revise", "launch", "project", "thanks"))
-ATLAS_BACKDROPS = {"work": "sky", "launch": "sky", "phrase": "voice", "persona": "finale", "epithet": "slate"}
+ATLAS_BACKDROPS = {"work": "sky", "launch": "sky", "phrase": "voice", "talk": "d2", "night": "d3", "epithet": "slate"}
 ATLAS_SCENES = (
     ("连续", "calendar"),
     ("最长的项目|陪你最久|捡起来", "project"),
@@ -359,8 +364,6 @@ ATLAS_SCENES = (
 
 
 def atlas_scene(chapter, index, first_work):
-    if chapter.get("persona"):
-        return "persona"
     if index == 0 and first_work:
         return "work"
     if chapter["art"] in ("growth", "promises", "epithet", "agents"):
@@ -407,6 +410,7 @@ def atlas_template(template, first_work, scenes):
     template = template.replace("__ATLAS_PROPS__", json.dumps(props, separators=(",", ":")))
     # A first project and a paper plane use the same sky. Embed each backdrop once.
     backdrops = {ATLAS_BACKDROPS[key] for key in scenes if key in ATLAS_BACKDROPS}
+    backdrops -= {"d2", "d3"}  # Already inlined as CSS custom properties.
     plates = {name: uri((root / (name + ".webp")).read_bytes(), "webp") for name in sorted(backdrops)}
     template = template.replace("__ATLAS_PLATES__", json.dumps(plates, separators=(",", ":")))
     picture = ""
@@ -421,7 +425,10 @@ def atlas_template(template, first_work, scenes):
 def assemble(path, stats, story, music=None, first_work=None):
     template = path.read_text(encoding="utf-8-sig")
     if path == ASSETS / "atlas.html":
-        chapters = [dict(c, scene=atlas_scene(c, i, first_work)) for i, c in enumerate(story["chapters"])]
+        # Old drafts may end in a personality card. Keep only the actual stories.
+        content = [c for c in story["chapters"] if not c.get("persona")]
+        require(content, "请至少提供一段非人格章节的年报正文")
+        chapters = [dict(c, scene=atlas_scene(c, i, first_work)) for i, c in enumerate(content)]
         for chapter in chapters:
             if chapter["scene"] in ATLAS_BACKDROPS:
                 chapter["backdrop"] = ATLAS_BACKDROPS[chapter["scene"]]
@@ -472,6 +479,8 @@ def main():
                     "请使用与 stats.json 相同批次的 projects.json")
             review = audit(matrix, story, draft)
         path = select_template(story, a.theme, a.template)
+        if path == ASSETS / "atlas.html":
+            story = dict(story, chapters=[c for c in story["chapters"] if not c.get("persona")])
         html = assemble(path, stats, story, a.music, a.first_work)
         notes = fit_warnings(story) if path == ASSETS / "album.html" else []
         for note in notes:
