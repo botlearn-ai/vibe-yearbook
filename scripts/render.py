@@ -332,7 +332,7 @@ def select_template(story, theme=None, custom=None):
         require(custom.suffix.lower() == ".html" and custom.is_file(), "请提供已审查的本地 .html 模板")
         story["theme"] = story["theme"] or "custom"
         return custom
-    choice = theme or story["theme"] or "show"
+    choice = theme or story["theme"] or "atlas"
     require(choice in THEMES, "自定义主题需通过 --template 指定已审查的本地 HTML 模板")
     story["theme"] = choice
     # Both players share the offline template. "album" retains the record sleeve.
@@ -448,7 +448,7 @@ def main():
     for name in ("stats", "story"):
         ap.add_argument("--"+name, type=Path, required=True)
     ap.add_argument("--out", type=Path, help="输出 .html；只用 --check 时可省略")
-    ap.add_argument("--theme", choices=THEMES, help="内置主题，默认使用 story.theme 或 show")
+    ap.add_argument("--theme", choices=THEMES, help="内置主题，默认使用 story.theme 或 atlas")
     ap.add_argument("--template", type=Path, help="已人工审查的本机单文件 HTML，优先于 --theme")
     ap.add_argument("--music", type=Path, help="可选，嵌入有使用权的本地 MP3，保留按日生成的配乐以供切换")
     ap.add_argument("--first-work", type=Path, help="atlas 首章展示的已脱敏 PNG 原图，会完整嵌入报告")

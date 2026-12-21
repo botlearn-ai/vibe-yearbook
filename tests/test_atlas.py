@@ -19,7 +19,7 @@ class AtlasTests(unittest.TestCase):
 
     def test_bundled_template(self):
         story = render.validate_story(self.raw, self.stats["year"])
-        html = render.assemble(render.select_template(story, "atlas"), self.stats, story)
+        html = render.assemble(render.select_template(story), self.stats, story)
         for marker in ("__ART_", "__ATLAS_", "__YEARBOOK_"):
             self.assertNotIn(marker, html)
         self.assertIn("data:image/webp;base64,", html)

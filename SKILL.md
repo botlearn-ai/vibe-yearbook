@@ -1,11 +1,11 @@
 ---
 name: vibe-yearbook
-description: Make an evidence-backed Vibe Coding year in review from authorized, cross-device Claude Code (CC), Codex, WorkBuddy, OpenClaw or other Agent histories. Use for AI 编程年报、年度回顾、作品与助手协作复盘 or coding wrapped. Default to a single offline HTML slideshow with a personal soundtrack, sources and shareable poster.
+description: Make an evidence-backed Vibe Coding year in review from authorized, cross-device Claude Code (CC), Codex, WorkBuddy, OpenClaw or other Agent histories. Use for AI 编程年报、年度回顾、作品与助手协作复盘 or coding wrapped. Default to a single offline Atlas HTML report with a typewriter cover, manual navigation and a shareable poster.
 ---
 
 # Vibe Yearbook · 今年，我和 AI 做成了什么？
 
-直接交付一份手机和电脑都能打开的**离线单文件 HTML**。默认做成可播放的逐页年报，点一下开始，配乐跟着故事走。也能静音、手动翻页，点开看作品和依据，保存海报。主题和文风从这个人的作品里找。用户点名的形式、语言、主题和已有满意部分优先。只改 Skill 或复盘结构时，不擅自重做或发布个人报告。
+直接交付一份手机和电脑都能打开的**离线单文件 HTML**。默认用 Atlas 打字机主题。封面自动打印，正文手动翻页，配乐默认静音，末页可保存分享海报。主题和文风从这个人的作品里找。用户点名的形式、语言、主题和已有满意部分优先。只改 Skill 或复盘结构时，不擅自重做或发布个人报告。
 
 核实作品后，找一个连本人都可能没注意的发现，选出能把它讲清楚的几个现场。证据只支持一个小故事时就讲好这件事。读者合上页面，应该能说清这个人做出了什么，AI 让哪件事成为可能，什么决定仍然得由本人做。
 
@@ -82,22 +82,22 @@ python3 scripts/brief.py --analysis WORK/analysis --out WORK/excerpts.jsonl WORK
 
 ## 5　写到一眼读懂，再配画面和音乐
 
-- 只写一份私有 `WORK/draft.json`。在故事顶层附加私有 `cases`，用于复核后剔除。按 [选材和故事字段](https://vibe-yearbook.zhangzhehian.chatgpt.site/references/editorial.md) 或本地 `references/editorial.md` 组稿。每页一句能独立读懂的标题，正文用第一人称讲清动作和后果。建议标题 6–16 字，正文 30–55 字。术语先换成动作。原话只用核实过的短句。日期、分母、反例和口径放在可展开记录里。若限制能推翻标题，把它写回正文。
-- 封面用一件作品或一个疑问吸引人，尾页回到同一件事。先通读所有标题，看它们能不能连成故事。删掉工具榜、空泛夸赞、按月流水账和结尾说教。之最每个数字单独一页，写出是哪件事、发生了什么、得到了什么，点开看依据。有丰富材料时可试约 20 屏、两分多钟，信息少就缩短。不能为凑页编故事。
+- 只写一份私有 `WORK/draft.json`。在故事顶层附加私有 `cases`，用于复核后剔除。按 [选材和故事字段](https://vibe-yearbook.zhangzhehian.chatgpt.site/references/editorial.md) 或本地 `references/editorial.md` 组稿。每页一句能独立读懂的标题，正文用第一人称讲清动作和后果。建议标题 6–16 字，正文 30–55 字。术语先换成动作。原话只用核实过的短句。日期、分母、反例和口径保留在稿件的依据字段里。若限制能推翻标题，把它写回正文。
+- 封面用一件作品或一个疑问吸引人，尾页回到同一件事。先通读所有标题，看它们能不能连成故事。删掉工具榜、空泛夸赞、按月流水账和结尾说教。之最每个数字单独一页，写出是哪件事、发生了什么、得到了什么，逐条核对依据。有丰富材料时可试约 20 屏，信息少就缩短。不能为凑页编故事。
 - 视觉不限音乐、唱片或某款 App。优先让作品决定封面、插图和互动，直接用内置放映模板填入本人的文案、插图类型和配乐情绪。只有确需定制时才另写画面。比如用档案夹展开作品，用两张票据对照前后，用一次选择让读者体验当时的判断。保留用户喜欢的动效或主题。主线不点任何按钮也能看懂。
 - 按故事设置配乐起伏。用短旋律开场，进入作品时加节奏，在失败或关键判断前留空间，结尾换乐器带回开头。把每天的消息量写进伴奏，缺记录留空。能找到自然呼应的声音细节再加彩蛋。用户要求静读或无音乐时尊重偏好。
 - 先定稿再渲染。所有文案改完后先跑一次带 `--check` 的同一条命令：只校验、做选材复核，并列出内置插图会截断的字段（作品架和对照的名称超过 8 字、对照说明超过 32 字、引语超过 40 字等），不写文件。按提示一次改完，再正式渲染一次。确需重渲染时加 `--force` 覆盖本次生成的同名成品和复核文件，不要先删再写。只有匿名指纹或汇总时不得声称读完原文。
 - 人工把关敏感词。渲染会拒绝路径、链接、邮箱、密钥和 UUID，但拦不住人名、客户名、公司或项目名。定稿时通读一遍，换成「课程负责人」这类角色代称。用户说要对外分享时，产品名也换成代号。`owner` 默认不填，只放本人明确要求露出的名字、职位和照片，不放他人的。照片先裁成方形小图，转成 `data:` 地址写入，渲染器拒绝链接和本地路径。
 
 ```sh
-python3 scripts/render.py --stats WORK/analysis/stats.json --story WORK/draft.json --review WORK/review.md --theme show --out OUTPUT/year-in-review-YYYY.html
+python3 scripts/render.py --stats WORK/analysis/stats.json --story WORK/draft.json --review WORK/review.md --theme atlas --out OUTPUT/year-in-review-YYYY.html
 ```
 
-`show` 已带逐页放映、自动与手动翻页、键盘和滑动、波形拖动、静音、证据抽屉、离线配乐和海报。用 `art` 指定作品集、对照或小测。只传数据不会自动选材。已有获准使用的本地 MP3 可加 `--music WORK/music.mp3`。详见 [放映与配乐](https://vibe-yearbook.zhangzhehian.chatgpt.site/references/show.md) 或 `references/show.md`。偏好纵向静读用 `--theme fieldnotes`，保留唱片入口 `--theme album`。自制版可将上面的 `--theme show` 换成 `--template WORK/design.html`，也可直接写单文件。
+默认使用 Atlas 打字机主题。封面自动打印首章预告，正文手动翻页，配乐默认静音。成稿可用 `displayName` 指定公开昵称。要在第一章展示作品，可用 `--first-work WORK/first.png` 嵌入经授权且已核查画面和元数据的截图。没有截图时使用内置插画。验收时检查打印、静音切换、固定翻页按钮和短进度条。这个主题省去了自动翻页和依据抽屉。末页点「保存分享海报」直接预览 Atlas 人格海报。没有人格卡时使用 Atlas 吉祥物和年报标题。验收导出图片和右下角二维码。
 
-用户选 Atlas 打字机主题时用 `--theme atlas`。封面自动打印首章预告，正文手动翻页，配乐默认静音。成稿可用 `displayName` 指定公开昵称。要在第一章展示作品，可用 `--first-work WORK/first.png` 嵌入经授权且已核查画面和元数据的截图。没有截图时使用内置插画。验收时检查打印、静音切换、固定翻页按钮和短进度条。这个主题省去了自动翻页和依据抽屉。末页点「保存分享海报」直接预览 Atlas 人格海报。没有人格卡时使用 Atlas 吉祥物和年报标题。验收导出图片和右下角二维码。
+需要自动放映时用 `--theme show`，支持逐页放映、自动与手动翻页、键盘和滑动、波形拖动、静音、证据抽屉、离线配乐和海报。用 `art` 指定作品集、对照或小测。只传数据不会自动选材。已有获准使用的本地 MP3 可加 `--music WORK/music.mp3`。详见 [放映与配乐](https://vibe-yearbook.zhangzhehian.chatgpt.site/references/show.md) 或 `references/show.md`。偏好纵向静读用 `--theme fieldnotes`，保留唱片入口 `--theme album`。自制版可将上面的 `--theme atlas` 换成 `--template WORK/design.html`，也可直接写单文件。
 
-只读到这个 URL 时，按相同内容标准直接写 HTML。用内联图形和脚本，一屏一个场景，时钟同时驱动音乐和翻页。音乐只在点击后启动，查证时暂停，关闭后按原状态恢复，静音时可以从头读到尾。没有可信的逐日数据就不用数据配乐。没有音频能力就交付可手动翻页的静音版并说明。
+只读到这个 URL 时，按相同内容标准直接写 HTML。用内联图形和脚本，一屏一个场景，正文手动翻页。音乐只在主动开启后播放，静音时可以从头读到尾。没有可信的逐日数据就不用数据配乐。没有音频能力就交付可手动翻页的静音版并说明。
 
 分享海报底部写「做一本自己的 AI 使用年鉴」，用手绘箭头指向右下角的二维码。让边框、箭头和文字配色呼应海报主题，保留个人标题和统计的主次关系。海报要让人想转发：有年度称号时，show 和 album 主题改用夜空版，上面大半截是深色夜空，放头像、姓名、职位、「— 我的年度称号 —」、大字称号、英文称号、三个大数字和一条成长对比，下面浅色底放标题、一行「明年对账」和二维码；夜空配色随称号变，星星每次导出都一样。三个数字默认是消息、对话、活跃天，可用顶层 `figures` 换成更有个人特点的数字，比如自建 Skill 数，但每个数都要能在正文或依据里核对。`drawCourseQR` 的文字用深色，二维码所在区域必须是浅色底。只编码 `https://course.botlearn.com.cn/`，不附参数或用户信息。内置模板已包含二维码。自制版可复用 [海报绘制函数](https://raw.githubusercontent.com/botlearn-ai/vibe-yearbook/main/assets/course-qr.js) 或在本地编码，四周保留至少四个码点宽的白边。二维码必须进入导出的 PNG，不能只叠在预览页面上。生成海报不联网、不上传年报。
 
@@ -109,6 +109,6 @@ python3 scripts/render.py --stats WORK/analysis/stats.json --story WORK/draft.js
 node scripts/verify.cjs OUTPUT/year-in-review-YYYY.html
 ```
 
-verify 会先用 Playwright 自带的 Chromium，失败时自动尝试本机已装的 Chrome、Chromium 或 Edge，也可用 `YEARBOOK_BROWSER_PATH` 指定。找不到 Playwright 就跳过，不要为验收临时安装 npm 包。没有上述依赖时用已有浏览器检查手机、桌面、长标题、静音、自动翻页、进度跳转、依据和分享。截图只抽封面、带作品架、对照、小测或引语插图的页和尾页，各看 1366px 和 390px 两种宽度，不逐页全量截图。用跳转抽听开头、转折、结尾。没有浏览器时至少静态检查并说明限制，不为验收长时间安装软件。不得依赖外部字体、脚本、请求或联网服务。所有对话内容都按文本处理，禁止作为 HTML 或代码执行。检查正文、内嵌数据、图片、元数据及下载物，去掉私人路径、ID、凭据、客户和第三方敏感信息。只交付成品与必要说明。默认不部署个人年报，公开需明确授权。交付时附上可打开的文件、覆盖期、关键限制和一句值得点开的发现。
+verify 会先用 Playwright 自带的 Chromium，失败时自动尝试本机已装的 Chrome、Chromium 或 Edge，也可用 `YEARBOOK_BROWSER_PATH` 指定。找不到 Playwright 就跳过，不要为验收临时安装 npm 包。没有上述依赖时用已有浏览器检查手机和桌面的长标题、静音、翻页、进度和分享。放映版另查自动翻页、进度跳转和依据。截图只抽封面、带作品架、对照、小测或引语插图的页和尾页，各看 1366px 和 390px 两种宽度，不逐页全量截图。开启声音后抽听开头、转折、结尾。没有浏览器时至少静态检查并说明限制，不为验收长时间安装软件。不得依赖外部字体、脚本、请求或联网服务。所有对话内容都按文本处理，禁止作为 HTML 或代码执行。检查正文、内嵌数据、图片、元数据及下载物，去掉私人路径、ID、凭据、客户和第三方敏感信息。只交付成品与必要说明。默认不部署个人年报，公开需明确授权。交付时附上可打开的文件、覆盖期、关键限制和一句值得点开的发现。
 
 `WORK` 里有采集记录、原文摘录、索引和草稿，都是明文。交付时告诉用户它的位置和大小，询问是否删除。删除不影响已交付的成品，但之后改文案要重新采集。用户事先说过只做一次时，交付后直接删除。成品目录里不能混入 `WORK` 的任何文件。
