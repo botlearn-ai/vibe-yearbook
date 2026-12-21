@@ -25,8 +25,12 @@ class AtlasTests(unittest.TestCase):
         self.assertIn("data:image/webp;base64,", html)
         self.assertIn("const firstWork=''", html)
         self.assertIn('role="progressbar"', html)
-        self.assertIn("function atlasPoster", html)
-        self.assertIn("保存分享海报", html)
+        self.assertIn("function makePrint", html)
+        self.assertIn("保存长图", html)
+        self.assertIn("生成长图", html)
+        self.assertNotIn('class="award"', html)
+        self.assertNotIn('"art":"persona"', html)
+        self.assertNotIn('我的 2025 Vibe Coding 人格', html)
         self.assertNotIn("share-tabs", html)
         self.assertNotIn("称号海报", html)
         self.assertEqual(html.count("function drawCourseQR("), 1)
@@ -43,7 +47,7 @@ class AtlasTests(unittest.TestCase):
         self.assertEqual(render.atlas_scene(chapters[0], 0, None), "launch")
         self.assertEqual(render.atlas_scene(chapters[0], 0, True), "work")
         self.assertEqual(render.atlas_scene(dict(chapters[0], art="agents"), 1, None), "agents")
-        self.assertEqual(render.atlas_scene(chapters[-1], 0, True), "persona")
+
         for label, scene in (("最长连续", "calendar"), ("灵感时段", "clock"), ("最投入的一天", "daily"),
                              ("死磕指数", "revise"), ("礼貌指数", "thanks"), ("陪你最久的项目", "project")):
             chapter = dict(chapters[0], section=label, items=[])
@@ -104,6 +108,16 @@ class AtlasTests(unittest.TestCase):
         for name in ("long" * 6, "/Users/private", "contact@example.com"):
             with self.assertRaises(ValueError):
                 render.validate_story(dict(self.raw, displayName=name), self.stats["year"])
+
+    def test_share_projection(self):
+        chapter = dict(self.raw["chapters"][0], shareText="这一天我做了点什么。", shareDefault=True)
+        raw = dict(self.raw, chapters=[chapter])
+        item = render.validate_story(raw, self.stats["year"])["chapters"][0]
+        self.assertEqual(item["shareText"], chapter["shareText"])
+        self.assertTrue(item["shareDefault"])
+        for props in (dict(shareDefault="true"), dict(shareText="a@example.com"), dict(shareText="测"*73)):
+            with self.assertRaises(ValueError):
+                render.validate_story(dict(raw, chapters=[dict(chapter, **props)]), self.stats["year"])
 
     def test_private_key_like_text(self):
         with self.assertRaises(ValueError):

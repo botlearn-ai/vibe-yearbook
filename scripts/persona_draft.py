@@ -15,14 +15,6 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from render import SENSITIVE  # noqa: E402
 
-LEAN = {"B": "你习惯一次把要求写全。", "J": "你习惯边聊边定，一句一句往前推。",
-        "T": "给了方向，你就放手让它跑。", "C": "你习惯一步步看结果，再往下走。",
-        "F": "你认准了一位搭档。", "O": "几位助手你都用得顺手，各有分工。",
-        "D": "认准的事，你会做到底。", "E": "你喜欢多开新题，广泛地试。"}
-NAMES = {"B": "蓝图", "J": "即兴", "T": "托付", "C": "把关", "F": "专一", "O": "乐团", "D": "深耕", "E": "探索"}
-PAIRS = ("BJ", "TC", "FO", "DE")
-
-
 def lines(paths):
     table = {}
     for i, path in enumerate(paths, 1):
@@ -41,30 +33,6 @@ def clean(text, cap):
 
 def pct(x):
     return f"{round(x * 100)}%"
-
-
-def why(axis, label):
-    w, letter = axis["why"], axis["letter"]
-    if letter == "-":
-        return f"这一项没法判定：{w.get('missing', '数据不够')}。"
-    if letter in "BJ":
-        text = (f"你的消息中位数是 {w['medianChars']:g} 个字，判定线是 80；"
-                f"超过 200 字的长消息占 {pct(w['longShare'])}。")
-    elif letter in "TC":
-        text = (f"{w['sessions']} 场对话里，{w['goSessions']} 场你说过「继续」这类放行的话，"
-                f"{w['checkSessions']} 场里你要过测试、截图或验收。")
-    elif letter in "FO":
-        text = "、".join(f"{k} 占 {pct(v)}" for k, v in w["shares"].items()) + "。"
-        if w.get("only"):
-            text = f"全年只用了 {w['top']}。"
-    else:
-        names = "、".join(label(p) for p in w.get("top3", []))
-        text = (f"做过 3 天以上的项目有 {w['lasting']} 个，最常做的三个（{names}）"
-                f"占了其中 {pct(w['top3Share'])} 的消息。") if "top3" in w else "全年只有一个持续的项目。"
-    pair = next(p for p in PAIRS if letter in p)
-    if axis.get("lean") == "balanced":
-        return text + f"两种方式用得差不多，略偏{NAMES[letter]}。"
-    return text + LEAN[letter]
 
 
 def main():
@@ -223,24 +191,10 @@ def main():
              "不对就说不对，一直改到对为止。", f"{c['value']} 场对话里出现了「不对、重来、再改」这类话。",
              [(r["ts"][:10], "第一次在对话里说「不对、重来」这类话。")] if r else [], clean(r and r["text"], 60))
 
-    p = data["persona"]
-    if "code" in p:
-        chapters.append({
-            "section": f"我的 {year} Vibe Coding 人格", "art": "persona", "mood": "lift",
-            "title": f"我的 {year} Vibe Coding 人格\n{p.get('name', '还没定型')}",
-            "body": (p.get("line", "有一条轴的数据不够，先不下结论。") + "点开看看，四个字母各是怎么来的。")[:240],
-            "persona": {"code": p["code"], "name": p.get("name", "待定"), "line": p.get("line", "数据不够判定全部四条轴。")},
-            "items": [{"name": (f"{x['letter']} {x['name']} · {x['score']} 分" if x["score"] is not None
-                                else f"{PAIRS[i][0]}/{PAIRS[i][1]} · 未判定"),
-                       "detail": why(x, label)[:140]} for i, x in enumerate(p["axes"])],
-            "evidence": [{"date": stats["first"], "fact": "统计从这一天的第一条记录开始。"},
-                         {"date": stats["last"], "fact": "统计到这一天的最后一条记录。"}],
-            "note": "判定线是初始值。四条轴都只用本人消息的统计，没有读 AI 的回复。"})
-
     draft = {
         "title": f"我的 {year}\nVibe Coding 年度总结", "subtitle": "这一年我和 AI 一起做了哪些事。每一个数字，都对应一段真实的对话。",
         "scope": (f"{year} 年按 UTC+8 统计，本机 {len(stats['runtimes'])} 款助手共 {stats['messages']:,} 条本人消息、"
-                  f"{stats['sessions']:,} 场对话、{stats['activeDays']} 个活跃日。人格与数据卡按 references/persona.md 计算，"
+                  f"{stats['sessions']:,} 场对话、{stats['activeDays']} 个活跃日。数据卡按 references/persona.md 计算，"
                   "未读 AI 回复。这是自动生成的待审草稿。")[:700],
         "closing": "明年见。", "takeaway": "数字只是入口。点开每一页，看看它说得对不对。",
         "chapters": chapters}

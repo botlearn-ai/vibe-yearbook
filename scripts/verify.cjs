@@ -33,6 +33,7 @@ function meter() {
 function inspectSlides() {
   const atlas = typeof readerMode !== 'undefined' && readerMode;
   for (let i = 0; i < list.length; i++) {
+    if (atlas && i === last) continue; // Exercise the async preview with the download test.
     if (atlas) go(i);
     else $('rail').children[i].click();
     const illustration = atlas ? (!i || $('prop').firstElementChild) : $('art').querySelector('svg');
@@ -128,7 +129,7 @@ async function verify(browser, html, mobile) {
       await press('#mute');
       await page.waitForFunction(() => muted && !running && !hasSignal());
       step = '固定位置连续翻页和正文进度';
-      const count = await page.evaluate(() => last);
+      const count = await page.evaluate(() => last - 2);
       const button = await page.locator('#read').boundingBox();
       const x = button.x + button.width / 2, y = button.y + button.height / 2;
       for (let i = 1; i <= count; i++) {
@@ -143,11 +144,25 @@ async function verify(browser, html, mobile) {
         if (mobile) await page.touchscreen.tap(x,y);
         else await page.mouse.click(x,y);
       }
-      step = '末页海报入口';
-      await press('#prev');
-      await check(() => pos === last - 1);
+      step = '定制年报与重新选择';
       await press('#read');
-      await check(() => pos === last && $('read').textContent === '保存分享海报' && $('go').textContent === '再看一次');
+      await check(() => pos === last-1 && !book.chapters.some(t=>t.persona) &&
+        document.querySelectorAll('.choice').length === book.chapters.length &&
+        !entries.some(t=>t.scene==='work' && picked.has(t)));
+      await page.evaluate(()=>{
+        for(const box of document.querySelectorAll('.choice input:checked'))box.click();
+      });
+      await check(() => $('read').disabled && !picked.size);
+      const safe = await page.evaluate(()=>Math.max(0,entries.findIndex(t=>t.scene!=='work')));
+      await page.locator('.choice input').nth(safe).check();
+      await press('#read');
+      await page.locator('#prop img').waitFor();
+      await check(() => pos===last && picked.size===1 && $('read').textContent==='保存长图');
+      await press('#customize .restore');
+      await check(() => pos===last-1 && document.querySelectorAll('.choice input:checked').length===1);
+      await page.evaluate(()=>{if(recommended.length)$('customize').querySelector('.restore').click()});
+      await press('#read');
+      await page.locator('#prop img').waitFor();
     } else if (mobile) {
       step = '静音翻阅、手动翻页和目录';
       await page.tap('#read');
@@ -199,20 +214,15 @@ async function verify(browser, html, mobile) {
       step = '海报保存';
       if (!compact) await page.keyboard.press('End');
       await check(() => pos === last);
-      await click(compact ? '#read' : '#poster');
-      if (compact) await check(() => !document.querySelector('.share-tabs') &&
-        document.querySelectorAll('.share-panel img').length === 1);
-      const [file] = await Promise.all([page.waitForEvent('download'), click('#sheet a[download]')]);
-      if (compact) {
-        const label = await page.evaluate(() => list.some(t => t.persona) ? '人格海报' : '年度海报');
-        assert(file.suggestedFilename().endsWith(label + '.png'));
-      }
+      if (!compact) await click('#poster');
+      const [file] = await Promise.all([page.waitForEvent('download'), click(compact ? '#read' : '#sheet a[download]')]);
+      if (compact) assert(file.suggestedFilename().endsWith('年度长图.png'));
       const png = fs.readFileSync(await file.path());
       assert(png.length > 100 && png.subarray(0,8).toString('hex') === '89504e470d0a1a0a');
       await file.delete();
       step = '海报右下角的年鉴二维码';
       await check(async () => {
-        const img = document.querySelector('#sheet img');
+        const img = document.querySelector(typeof readerMode !== 'undefined' && readerMode ? '#prop img' : '#sheet img');
         await img.decode();
         const canvas = document.createElement('canvas');
         canvas.width = img.naturalWidth;
@@ -220,17 +230,28 @@ async function verify(browser, html, mobile) {
         const ctx = canvas.getContext('2d');
         // Compare the complete QR including the four-module white margin.
         const large = typeof readerMode !== 'undefined' && readerMode;
-        const size = large ? 333 : 296;
-        const pixels = () => ctx.getImageData(canvas.width-(large ? 102 : 107)-size, canvas.height-81-size, size, size).data;
         ctx.drawImage(img, 0, 0);
-        const exported = pixels();
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
-        drawCourseQR(ctx, ink, red, false, large);
-        const expected = pixels();
-        return expected[3] === 255 && expected.some(x => x < 64)
-          && exported.every((v,i) => v === expected[i]);
+        const ref = document.createElement('canvas');
+        ref.width=large?1200:canvas.width;ref.height=large?490:canvas.height;
+        drawCourseQR(ref.getContext('2d'), ink, red, false, large);
+        const scale=canvas.width/ref.width;
+        const unit=large?9:8, x=ref.width-(large?102:107)-37*unit, y=ref.height-81-37*unit;
+        if (scale===1) {
+          const size=37*unit;
+          const expected=ref.getContext('2d').getImageData(x,y,size,size).data;
+          const exported=ctx.getImageData(x,canvas.height-ref.height+y,size,size).data;
+          return expected[3]===255 && expected.some(v=>v<64) && exported.every((v,i)=>v===expected[i]);
+        }
+        // Resampling changes edge pixels on scaled-down long images.
+        for(let i=0;i<37;i++)for(let j=0;j<37;j++){
+          const u=x+(i+.5)*unit,v=y+(j+.5)*unit;
+          const dark=ref.getContext('2d').getImageData(u,v,1,1).data[0]<128;
+          const px=ctx.getImageData(u*scale,canvas.height-(ref.height-v)*scale,1,1).data;
+          if(px[3]!==255 || (px[0]<128)!==dark)return false;
+        }
+        return true;
       });
-      await click('#close');
+      if (!compact) await click('#close');
       step = '从头重播';
       await click(compact ? '#go' : '#next');
       await check(() => pos === 0 && (typeof readerMode !== 'undefined' && readerMode ? !auto : running && auto));
