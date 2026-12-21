@@ -22,7 +22,16 @@ function atlasStamp(){
 atlasStamp();
 const intro=list[1], count=s.messages, firstQuote=intro.quote||intro.body;
 $('pressYear').textContent=s.year;
-q('.recipient').textContent=book.displayName ? book.displayName+'，' : '';
+const name=book.displayName||book.owner?.name;
+q('.recipient').textContent=name ? name+'，' : '';
+if(book.epithet)$('greeting').textContent='今年的你是「'+book.epithet.zh+'」';
+if(book.owner?.photo){
+ const portrait=new Image();
+ portrait.id='portrait';
+ portrait.src=book.owner.photo;
+ portrait.alt=book.owner.name;
+ q('.recipient').before(portrait);
+}
 q('.period').textContent=[s.first,s.last].map(x=>x.slice(5).replace('-','.')).join(' – ');
 q('.tally strong').textContent=fmt(count);
 q('.message-label time').textContent=intro.evidence[0].date.slice(5).replace('-','.');

@@ -2,6 +2,7 @@
 """Validate the public projection and write a self-contained offline yearbook."""
 import argparse
 import base64
+import binascii
 import calendar
 import datetime as dt
 import json
@@ -72,6 +73,75 @@ def field(d, key, cap, optional=False):
     return v.strip()
 
 
+PHOTO = re.compile(r"data:image/(png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})")
+MAGIC = {"png": (b"\x89PNG\r\n\x1a\n",), "jpeg": (b"\xff\xd8\xff",), "webp": (b"RIFF",)}
+PHOTO_BYTES = 512 * 1024
+
+
+def validate_epithet(v):
+    """A two-language yearly title earned from dated actions, not a personality type."""
+    require(isinstance(v, dict), "epithet 应为对象，含 zh、en、why")
+    zh, en, why = field(v, "zh", 6), field(v, "en", 40), field(v, "why", 60)
+    require(2 <= len(zh) and not re.search(r"\s", zh), "epithet.zh 应为 2 至 6 个字，不含空格")
+    words = en.split()
+    require(2 <= len(words) <= 4 and re.fullmatch(r"[A-Za-z][A-Za-z'’.&-]*(?: [A-Za-z'’.&-]+)*", " ".join(words)),
+            "epithet.en 应为 2 至 4 个英文单词")
+    return {"zh": zh, "en": " ".join(words), "why": why}
+
+
+def validate_owner(v):
+    """The person's own name, role and photo. Photos stay inline as small data URLs."""
+    require(isinstance(v, dict), "owner 应为对象，含 name，可选 role、photo")
+    owner = {"name": field(v, "name", 16), "role": field(v, "role", 24, True)}
+    photo = v.get("photo", "")
+    require(isinstance(photo, str), "owner.photo 应为 data: 图片地址")
+    if photo:
+        m = PHOTO.fullmatch(photo.strip())
+        require(m, "owner.photo 只接受 PNG、JPEG 或 WebP 的 base64 data: 地址，不接受链接或本地路径")
+        try:
+            raw = base64.b64decode(m[2], validate=True)
+        except (binascii.Error, ValueError):
+            raise ValueError("owner.photo 的 base64 无效")
+        require(len(raw) <= PHOTO_BYTES, "owner.photo 应小于 512 KiB，先裁成方形小图")
+        require(raw.startswith(MAGIC[m[1]]) and (m[1] != "webp" or raw[8:12] == b"WEBP"),
+                "owner.photo 的内容与声明的图片格式不符")
+        owner["photo"] = photo.strip()
+    return owner
+
+
+def day(v, year, key):
+    require(isinstance(v, str), f"{key} 应为 YYYY-MM-DD")
+    date = dt.date.fromisoformat(v)
+    require(date.year == year and str(date) == v, f"{key} 与报告年份不符")
+    return v
+
+
+def validate_growth(rows, year, dates):
+    """Early-versus-late pairs, each tied to two dated pieces of evidence on the same page."""
+    require(isinstance(rows, list) and 3 <= len(rows) <= 4, "成长页需要 3 至 4 组对照")
+    out = []
+    for r in rows:
+        require(isinstance(r, dict), "成长对照应为对象")
+        one = {"area": field(r, "area", 8), "before": field(r, "before", 40), "after": field(r, "after", 40),
+               "since": day(r.get("since"), year, "since"), "until": day(r.get("until"), year, "until")}
+        require(one["since"] < one["until"], "成长对照的 since 应早于 until")
+        require(one["since"] in dates and one["until"] in dates, "成长对照的两个日期都要出现在本页 evidence 里")
+        out.append(one)
+    return out
+
+
+def validate_promises(rows, year, dates):
+    """Plans the person said in their own words, kept for next year's check, never predictions."""
+    require(isinstance(rows, list) and 1 <= len(rows) <= 5, "展望页需要 1 至 5 件本人说过的打算")
+    out = []
+    for r in rows:
+        require(isinstance(r, dict), "展望条目应为对象")
+        one = {"text": field(r, "text", 40), "date": day(r.get("date"), year, "date")}
+        require(one["date"] in dates, "每件打算的日期都要出现在本页 evidence 里")
+        out.append(one)
+    return out
+
+
 def validate_story(story, year):
     require(isinstance(story, dict), "故事应为 JSON 对象")
     result = {k: field(story, k, cap) for k, cap in (
@@ -85,6 +155,15 @@ def validate_story(story, year):
     result["cover"] = field(story, "cover", 20, True)
     require(result["cover"] in ("", "record", "folio", "calendar", "mix"), "封面类型无效")
     result["demo"] = story.get("demo") is True
+    if "epithet" in story:
+        result["epithet"] = validate_epithet(story["epithet"])
+    if "owner" in story:
+        result["owner"] = validate_owner(story["owner"])
+    if "figures" in story:
+        figs = story["figures"]
+        require(isinstance(figs, list) and 1 <= len(figs) <= 3, "figures 应有 1 至 3 个数字")
+        require(all(isinstance(f, dict) for f in figs), "figures 每项应为对象，含 value 和 label")
+        result["figures"] = [{"value": field(f, "value", 10), "label": field(f, "label", 10)} for f in figs]
     chapters = story["chapters"]
     require(isinstance(chapters, list) and 0 < len(chapters) <= 60, "需要 1 至 60 章故事")
     result["chapters"] = []
@@ -130,6 +209,10 @@ def validate_story(story, year):
             choices = [field({"option": opt}, "option", 32) for opt in options]
             require(len(set(choices)) == len(choices), "选项重复")
             p["quiz"] = dict(options=choices, answer=answer, explain=field(quiz, "explain", 160))
+        if p["art"] == "epithet":
+            require("epithet" in result, "art=epithet 需要顶层 epithet")
+            require(3 <= len(c.get("evidence") or []) <= 5, "称号页需要 3 至 5 条带日期的依据")
+            require(p["note"], "称号页需要 note，写明依据边界，并说明这不是性格测试")
         if "part" in c:
             require(type(c["part"]) is int and c["part"] > 0, "part 应为正整数")
             p["part"] = c["part"]
@@ -140,13 +223,19 @@ def validate_story(story, year):
             date = dt.date.fromisoformat(e["date"])
             require(date.year == year and str(date) == e["date"], "证据日期与报告年份不符")
             p["evidence"].append({"date": str(date), "fact": field(e, "fact", 220)})
+        dates = {e["date"] for e in p["evidence"]}
+        for key, check, art in (("growth", validate_growth, "growth"), ("promises", validate_promises, "promises")):
+            if key in c or p["art"] == art:
+                require(p["art"] == art and key in c, f"{key} 需配合 art={art}")
+                p[key] = check(c[key], year, dates)
         result["chapters"].append(p)
     return result
 
 
 # Built-in illustrations draw these fields at fixed widths and end longer text with "…".
-ART = ("calendar", "mix", "ticket", "record", "compare", "shelf", "quiz", "persona", "records", "stat", "voice")
-FIT = {"section": 12, "name": 8, "detail": 32, "quote": 40}
+ART = ("calendar", "mix", "ticket", "record", "compare", "shelf", "quiz", "persona", "records", "stat", "agents", "epithet",
+       "growth", "promises", "voice")
+FIT = {"section": 12, "name": 8, "detail": 32, "quote": 40, "growth": 19, "promise": 18}
 
 
 def fit_warnings(story):
@@ -164,6 +253,12 @@ def fit_warnings(story):
             for i, v in enumerate(c["items"]):
                 rows += [(f"items[{i}].name", v["name"], FIT["name"]),
                          (f"items[{i}].detail", v["detail"], FIT["detail"])]
+        if c["art"] == "growth":
+            for i, v in enumerate(c["growth"]):
+                rows += [(f"growth[{i}].before", v["before"], FIT["growth"]),
+                         (f"growth[{i}].after", v["after"], FIT["growth"])]
+        if c["art"] == "promises":
+            rows += [(f"promises[{i}].text", v["text"], FIT["promise"]) for i, v in enumerate(c["promises"])]
         notes += [f"第 {n} 章 {key} 有 {len(v)} 字，插图只显示前 {cap} 字"
                   for key, v, cap in rows if len(v) > cap]
     return notes
@@ -246,7 +341,7 @@ def select_template(story, theme=None, custom=None):
 
 # Decide once, before bundling, so an offline report carries only its own props.
 ATLAS_PROPS = frozenset(("calendar", "daily", "clock", "revise", "launch", "project", "thanks"))
-ATLAS_BACKDROPS = {"work": "sky", "launch": "sky", "phrase": "voice", "persona": "finale"}
+ATLAS_BACKDROPS = {"work": "sky", "launch": "sky", "phrase": "voice", "persona": "finale", "epithet": "slate"}
 ATLAS_SCENES = (
     ("连续", "calendar"),
     ("最长的项目|陪你最久|捡起来", "project"),
@@ -268,8 +363,10 @@ def atlas_scene(chapter, index, first_work):
         return "persona"
     if index == 0 and first_work:
         return "work"
-    if chapter["art"] == "agents":
-        return "switch"
+    if chapter["art"] in ("growth", "promises", "epithet", "agents"):
+        return chapter["art"]
+    if chapter["art"] in ("stat", "records") and chapter["section"] in KNOWN:
+        return "assistant"
     label = chapter["section"] + " " + (chapter.get("items") or [{}])[0].get("name", "")
     for pattern, scene in ATLAS_SCENES:
         if re.search(pattern, label):
@@ -303,6 +400,8 @@ def atlas_template(template, first_work, scenes):
         suffix = "svg" if name == "rig" else "webp"
         data = (root / (name + "." + suffix)).read_bytes()
         template = template.replace("__ART_" + name + "__", uri(data, "svg+xml" if suffix == "svg" else suffix))
+    if "promises" in scenes:
+        scenes = scenes | {"thanks"}
     props = {key: uri((root / (key + ".webp")).read_bytes(), "webp")
              for key in sorted(ATLAS_PROPS.intersection(scenes))}
     template = template.replace("__ATLAS_PROPS__", json.dumps(props, separators=(",", ":")))

@@ -38,7 +38,7 @@ class AtlasTests(unittest.TestCase):
         chapters = story["chapters"]
         self.assertEqual(render.atlas_scene(chapters[0], 0, None), "launch")
         self.assertEqual(render.atlas_scene(chapters[0], 0, True), "work")
-        self.assertEqual(render.atlas_scene(dict(chapters[0], art="agents"), 1, None), "switch")
+        self.assertEqual(render.atlas_scene(dict(chapters[0], art="agents"), 1, None), "agents")
         self.assertEqual(render.atlas_scene(chapters[-1], 0, True), "persona")
         for label, scene in (("最长连续", "calendar"), ("灵感时段", "clock"), ("最投入的一天", "daily"),
                              ("死磕指数", "revise"), ("礼貌指数", "thanks"), ("陪你最久的项目", "project")):
@@ -64,6 +64,21 @@ class AtlasTests(unittest.TestCase):
         custom = dict(first, section="自定义", items=[], title="我的作品")
         for index in range(4):
             self.assertEqual(render.atlas_scene(custom, index, None), "first")
+
+    def test_atlas_editorial_scenes(self):
+        samples = render.ASSETS.parent / "examples"
+        stats = render.validate_stats(json.loads((samples / "show-stats.json").read_text()))
+        raw = json.loads((samples / "show.json").read_text())
+        story = render.validate_story(raw, stats["year"])
+        template = render.select_template(story, "atlas")
+        html = render.assemble(template, stats, story)
+        for art in ("growth", "promises", "epithet"):
+            self.assertIn('"scene":"' + art + '"', html)
+        for key in ("slate", "thanks"):
+            data = (render.ASSETS / "atlas" / (key + ".webp")).read_bytes()
+            self.assertEqual(html.count(base64.b64encode(data).decode()), 1)
+        for art in ("stat", "records"):
+            self.assertEqual(render.atlas_scene(dict(art=art, section="Codex"), 1, None), "assistant")
 
     def test_first_work_is_opt_in(self):
         story = render.validate_story(self.raw, self.stats["year"])

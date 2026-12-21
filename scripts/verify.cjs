@@ -42,6 +42,16 @@ function inspectSlides() {
     const tooWide = node => node.scrollWidth > node.clientWidth + 1;
     if (tooWide(document.documentElement) || ['title','body','pull'].some(id => tooWide($(id))))
       return [i, '正文横向溢出'];
+    if (atlas && i) {
+      const t = list[i];
+      if (t.scene === 'epithet' && !document.querySelector('.slate')?.textContent.includes(book.epithet.zh))
+        return [i, '场记板称号'];
+      const rows = {growth:['.pair', t.growth], promises:['.plan', t.promises], agents:['.share-line', t.items]}[t.scene];
+      if (rows && $('prop').querySelectorAll(rows[0]).length !== rows[1].length)
+        return [i, '章节条目数量'];
+      if (t.scene === 'assistant' && s.monthly[t.section] && $('prop').querySelectorAll('.activity-chart i').length !== 12)
+        return [i, '助手月度图'];
+    }
     if (i === 0 || i === last) continue;
     const q = list[i].quiz;
     if (atlas && !q && !list[i].persona && !(list[i].items?.length > 1)) {

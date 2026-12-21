@@ -16,6 +16,8 @@ dialog{background:var(--paper);color:var(--ink);border:2px solid var(--ink);widt
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 @media(max-width:390px) and (max-height:740px){#app{padding-top:8px;padding-bottom:10px}main{gap:10px;padding:8px 0 14px}#art>svg{min-height:140px;max-height:26svh}.buttons{margin-top:12px}#body,#pull{font-size:15px;line-height:1.55}h1{margin:.3em 0}footer{padding-top:10px}}@media print{header,footer,#rail,.buttons,dialog{display:none}main{display:block}#art>svg{max-height:35vh}}
 [hidden]{display:none!important}
+#who{display:flex;align-items:center;gap:16px;margin-bottom:24px}#face{width:76px;height:76px;flex:none;border-radius:50%;object-fit:cover;border:3px solid var(--ink);box-shadow:4px 4px 0 var(--ink);background:var(--paper)}#who>div{min-width:0}#ownerName{display:block;font-size:19px;font-weight:900;line-height:1.25}#ownerRole{display:block;font-size:14px;font-weight:650;opacity:.72;line-height:1.4}.epi{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin-top:6px}#epiZh{background:var(--pop);color:var(--paper);border:2px solid var(--ink);box-shadow:2px 2px 0 var(--ink);border-radius:50px;padding:3px 13px;font-size:17px;font-weight:900;white-space:nowrap}#epiEn{font:italic 700 16px/1.3 Georgia,"Times New Roman",serif;overflow-wrap:anywhere}
+@media(max-width:830px){#who{gap:12px;margin-bottom:12px}#face{width:54px;height:54px;border-width:2.5px;box-shadow:3px 3px 0 var(--ink)}#ownerName{font-size:16px}#ownerRole{font-size:12px}#epiZh{font-size:15px;padding:2px 10px}#epiEn{font-size:14px}.epi{margin-top:4px}}
 #app{padding-top:max(12px,env(safe-area-inset-top));padding-bottom:max(16px,env(safe-area-inset-bottom));min-height:100dvh}
 #auto{display:flex;gap:6px;align-items:center}
 #auto:before{content:"";display:block;width:23px;height:13px;border-radius:12px;border:1.5px solid;background:radial-gradient(circle at 6px center,var(--ink) 4px,transparent 4.5px)}
@@ -37,7 +39,7 @@ main{padding:20px 0 28px}main>*{min-width:0}#art>svg{max-height:60dvh}
 <body><div id="app">
 <header><div class="brand">VIBE <span id="brandText">YEARBOOK </span><span id="year"></span><span id="demo">虚构示例</span></div><nav><button id="auto" aria-pressed="true">自动翻页</button><button id="menu">目录</button><button id="stats">统计</button><button id="poster">海报</button></nav></header>
 <div id="rail" aria-label="目录"></div>
-<main><div id="art" role="img"></div><article><div class="label"><b id="tag"></b><span id="part"></span></div><h1 id="title" tabindex="-1"></h1><p id="body"></p><blockquote id="pull" hidden></blockquote><div class="buttons"><button class="btn" id="go"></button><button class="alt" id="read"></button></div></article></main>
+<main><div id="art" role="img"></div><article><div id="who" hidden><img id="face" alt="" hidden><div><b id="ownerName" hidden></b><span id="ownerRole" hidden></span><div class="epi" id="epi" hidden><b id="epiZh"></b><i id="epiEn" lang="en"></i></div></div></div><div class="label"><b id="tag"></b><span id="part"></span></div><h1 id="title" tabindex="-1"></h1><p id="body"></p><blockquote id="pull" hidden></blockquote><div class="buttons"><button class="btn" id="go"></button><button class="alt" id="read"></button></div></article></main>
 <footer><button class="round" id="play" aria-label="播放"></button><div class="timeline"><div class="row"><button id="track" hidden></button><span id="trackLabel"></span><span id="counter"></span></div><canvas id="wave" role="slider" tabindex="0" aria-label="跳转播放进度" aria-valuemin="0"></canvas></div><button id="mute">静音</button><div class="player"><button id="prev" class="round" aria-label="上一页"></button><span id="count"></span><button id="next" class="round" aria-label="下一页"></button></div></footer>
 </div>
 <div id="notice" role="status"></div><dialog id="dialog" aria-labelledby="sheetTitle"><div class="row bar"><h2 id="sheetTitle"></h2><button class="round" id="close" aria-label="关闭">×</button></div><div id="sheet"></div></dialog>
@@ -45,7 +47,7 @@ main{padding:20px 0 28px}main>*{min-width:0}#art>svg{max-height:60dvh}
 <script>
 'use strict';
 const [s,book]=JSON.parse(document.getElementById('data').textContent),$=id=>document.getElementById(id),fmt=n=>n.toLocaleString('zh-CN'),pad=n=>String(n).padStart(2,'0');
-const arts=['calendar','voice','mix','ticket','record','compare','shelf','quiz','persona','records','stat','agents'];
+const arts=['calendar','voice','mix','ticket','record','compare','shelf','quiz','persona','records','stat','agents','epithet','growth','promises'];
 const cover=book.theme==='album'?'record':(book.cover||'record');
 const list=[{part:0,section:'序曲',title:book.title,body:book.subtitle,art:cover},
  ...book.chapters.map((c,i)=>({...c,section:c.section||('故事 '+(c.part||i+1)),part:i%5+1,art:arts.includes(c.art)?c.art:(c.quote?'voice':'ticket')})),
@@ -91,6 +93,29 @@ function art(t){
    const letters=Array.from(p.code).map((c,i)=>move(93+i*82,150,box(-31,-36,66,74,ink,12)+box(-34,-40,66,74,c==='-'?pap:tiles[i],12,3)+label(-1,10,c==='-'?'—':c,40),[-6,4,-3,5][i])).join('');
    return move(26,40,box(7,8,380,282,ink,16)+box(0,0,380,282,pap,16,3)+box(14,13,352,40,ink,9)+label(28,40,'我的 '+s.year+' Vibe Coding 人格',16,pap,'start'),-2)+
      letters+label(216,248,p.name,30)+breakLines(p.line,19,2).map((v,i)=>label(216,280+i*21,v,14,ink,'middle',600)).join('')
+ }
+ if(t.art==='epithet'&&book.epithet){
+   const e=book.epithet,n=Array.from(e.zh).length,size=n>4?44:54,en=e.en.length>28?16:e.en.length>20?19:23;
+   return move(26,40,box(7,8,380,282,ink,16)+box(0,0,380,282,pap,16,3)+box(14,13,352,40,ink,9)+label(28,40,'我的 '+s.year+' 年度称号',16,pap,'start')+
+     move(190,120,box(-146,-38,300,84,ink,42)+box(-150,-42,300,84,red,42,3)+label(0,size*.36,e.zh,size,pap),-2)+
+     `<text x="190" y="198" font-size="${en}" font-family="Georgia, serif" font-style="italic" font-weight="700" text-anchor="middle" fill="${ink}">${esc(e.en)}</text>`+
+     breakLines(e.why,22,3).map((v,i)=>label(190,232+i*19,v,13,ink,'middle',600)).join(''),-2)+
+     move(392,62,star(0,0,40,yellow)+label(0,6,pad(pos),18),9)
+ }
+ if(t.art==='growth'){
+   const rows=t.growth.slice(0,4),h=rows.length>3?52:66,mon=d=>Number(d.slice(5,7))+' 月';
+   return move(22,40,box(7,8,392,284,ink,16)+box(0,0,392,284,pap,16,3)+box(14,13,364,38,ink,9)+label(28,39,'这一年我长出了什么',16,pap,'start')+
+     rows.map((v,i)=>move(16,62+i*h,box(0,0,62,h-8,[yellow,green,blue,pink][i],8,2.5)+label(31,(h-8)/2+5,breakLines(v.area,4,1)[0],13)+
+       label(74,(h-8)/2-6,mon(v.since)+'  '+breakLines(v.before,19,1)[0],12,'#6b6355','start',600)+
+       label(74,(h-8)/2+14,mon(v.until)+'  '+breakLines(v.after,19,1)[0],14,ink,'start',850))).join(''),-2)+
+     move(392,62,star(0,0,40,yellow)+label(0,6,pad(pos),18),9)
+ }
+ if(t.art==='promises'){
+   const rows=t.promises.slice(0,5);
+   return move(22,40,box(7,8,392,284,ink,16)+box(0,0,392,284,pap,16,3)+box(14,13,364,38,ink,9)+label(28,39,'明年先说好的几件事 · 明年对账',16,pap,'start')+
+     rows.map((v,i)=>move(18,66+i*42,box(0,4,22,22,i%2?green:yellow,5,2.5)+label(34,20,breakLines(v.text,18,1)[0],15,ink,'start',800)+
+       label(358,20,v.date.slice(5).replace('-','.'),11,'#6b6355','end',700))).join(''),-2)+
+     move(392,62,star(0,0,40,green)+label(0,6,pad(pos),18),9)
  }
  if(t.art==='agents'){
    const shown=t.items.slice(0,4),fills=[red,blue,green,lilac],h=Math.min(62,200/shown.length);

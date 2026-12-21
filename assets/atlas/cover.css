@@ -104,3 +104,4 @@
 .opening{width:max-content}
 .opening h1{font-size:calc(6.55 * var(--u))}
 @media(max-aspect-ratio:6/5){.opening h1{font-size:calc(6.36 * var(--u))}}
+#portrait{width:1.48em;height:1.48em;object-fit:cover;border-radius:50%;margin-right:.42em;align-self:center}

@@ -41,13 +41,17 @@ function backdrop(t){
   if(!plates[t.backdrop])return;
   const stage=element('div','panorama'),image=element('img','environment');
   image.alt='';image.src=plates[t.backdrop];
-  if(t.backdrop==='sky'){
+  if(t.backdrop==='sky'||t.backdrop==='slate'){
     const clouds=image.cloneNode();
-    clouds.className='clouds';
+    clouds.className=t.backdrop==='sky'?'clouds':'film-strip';
     stage.append(clouds);
   }
   stage.append(image);
-  if(t.persona){
+  if(t.backdrop==='slate'){
+    const {zh,en}=book.epithet, label=element('div','slate');
+    label.append(element('b','',zh),element('em',en.length>24?'long':'',en));
+    stage.append(label);
+  }else if(t.persona){
     const label=element('div','award'),name=element('span','role',t.persona.name);
     if(Array.from(t.persona.name).length>9)name.classList.add('long');
     label.append(element('b','letters',t.persona.code),name);
@@ -69,7 +73,7 @@ function mascot(){
   const img=element('img','mascot');img.src='__ART_d4__';img.alt='';return img;
 }
 function atlasPage(t,n){
-  const kind=n?(t.scene||"first"):"cover",prop=$('prop'),v=t.art==='stat'?t.items[0].value:'';
+  const kind=n?(t.scene||"first"):"cover",prop=$('prop'),v=t.art==='stat'||kind==='assistant'?t.items[0].value:'';
   document.body.dataset.kind=kind;
   document.body.classList.toggle('on-cover',!n);
   $('rail').setAttribute('aria-valuenow',n);
@@ -83,7 +87,7 @@ function atlasPage(t,n){
     window.dispatchEvent(new Event('atlas-return'));
   }else if($('read').parentElement!==buttons)buttons.insertBefore($('read'),$('go'));
   $('part').textContent=t.section;
-  const caption=t.persona?t.persona.code+' · '+t.persona.name:kind==='phrase'&&t.quote?.length<=24?t.quote:'';
+  const caption=kind==='epithet'?book.epithet.zh+' · '+book.epithet.en:t.persona?t.persona.code+' · '+t.persona.name:kind==='phrase'&&t.quote?.length<=24?t.quote:'';
   if(caption){
     prop.setAttribute('role','img');prop.setAttribute('aria-label',caption);
   }else{
@@ -106,7 +110,65 @@ function atlasPage(t,n){
     row.classList.add('illustrated');
     row.append(image);
   }
-  if(kind==='work'){
+  if(kind==='agents'){
+    row.classList.add('team');
+    prop.prepend(mascot());
+    row.append(element('b','paper-title','发给助手的消息占比'));
+    for(const item of t.items){
+      const line=element('div','share-line'),fill=element('i','');
+      const pct=parseFloat(item.value);
+      fill.style.setProperty('--pct',(Number.isFinite(pct)?clamp(pct,0,100):0)+'%');
+      line.append(element('b','',item.name),element('strong','',item.value),fill);
+      row.append(line);
+    }
+  }else if(kind==='assistant'){
+    const months=s.monthly[t.section]||[],max=Math.max(1,...months);
+    row.classList.add('pass');
+    row.classList.toggle('alternate',t.section==='Codex');
+    row.append(element('b','paper-title',t.section),element('strong','total',fmt(s.runtimes[t.section]||0)+' 条消息'));
+    if(months.length)row.append(element('span','high-month',(months.indexOf(max)+1)+' 月最多 · '+fmt(max)+' 条'));
+    const chart=element('div','activity-chart');
+    months.forEach((value,i)=>{
+      const bar=element('div',''),fill=element('i','');
+      fill.style.height=(value/max*100)+'%';
+      bar.title=(i+1)+' 月 · '+fmt(value)+' 条';
+      bar.append(fill,element('small','',i+1));
+      chart.append(bar);
+    });
+    row.append(chart);
+    if(t.art==='records'){
+      const metrics=element('div','team-metrics');
+      for(const item of t.items.slice(1,4)){
+        const cell=element('div','');
+        cell.append(element('strong','',item.value),element('span','',item.name));
+        metrics.append(cell);
+      }
+      row.append(metrics);
+    }
+  }else if(kind==='growth'){
+    row.classList.add('journal');
+    for(const g of t.growth){
+      const pair=element('div','pair');
+      pair.append(element('b','',g.area));
+      for(const [date,text] of [[g.since,g.before],[g.until,g.after]]){
+        const side=element('div','');
+        side.append(element('small','',date.slice(5).replace('-','.')),element('span','',text));
+        pair.append(side);
+      }
+      row.append(pair);
+    }
+  }else if(kind==='promises'){
+    row.classList.add('memo');
+    const envelope=element('img','envelope');
+    envelope.alt='';envelope.src=props.thanks;
+    prop.append(envelope);
+    row.append(element('b','paper-title',s.year+1+'  /  给自己的便签'));
+    for(const plan of t.promises){
+      const line=element('div','plan');
+      line.append(element('span','',plan.text),element('small','',plan.date.slice(5).replace('-','.')));
+      row.append(line);
+    }
+  }else if(kind==='work'){
     const button=element('button','frame'),img=new Image();
     img.alt='第一件作品的原图';img.src=firstWork;
     button.append(img);button.setAttribute('aria-label','查看作品原图');
@@ -122,8 +184,7 @@ function atlasPage(t,n){
     row.style.setProperty('--cols',Math.max(3,Math.ceil(Math.sqrt(total*1.45))));
     row.append(element('b','thread-tag',v));
   }else if(kind==='switch'){
-    const tiles=t.art==='agents'?t.items.map(i=>[i.name,i.value]):
-      nums.filter(([,m])=>m>0).map(([name,m])=>[name,fmt(m)+' 条消息']);
+    const tiles=nums.filter(([,m])=>m>0).map(([name,m])=>[name,fmt(m)+' 条消息']);
     for(const [label,amount] of tiles.slice(0,3)){
       const tile=element('div','app-tile');
       tile.append(element('small','','● ● ●'),element('strong','',label),element('span','',amount));

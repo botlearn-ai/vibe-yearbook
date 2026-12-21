@@ -48,7 +48,7 @@ __ATLAS_cover.css__
   <div class="opening" inert>
     <div class="eyear"><em>我的</em><b id="pressYear"></b><span>VIBE<br>CODING</span><svg viewBox="0 0 24 30" aria-hidden="true"><use href="#star"/></svg></div>
     <h1>年度总结</h1>
-    <p><b class="recipient"></b>这是你和 AI 的这一年。</p>
+    <p><b class="recipient"></b><span id="greeting">这是你和 AI 的这一年。</span></p>
     <div class="read">
       <button type="button" id="openBook" class="begin">翻开我的年报 <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#arrow"/></svg></button>
     </div>
@@ -78,7 +78,7 @@ __ATLAS_cover.css__
 <script>
 'use strict';
 const [s,book]=JSON.parse(document.getElementById('data').textContent),$=id=>document.getElementById(id),fmt=n=>n.toLocaleString('zh-CN'),pad=n=>String(n).padStart(2,'0');
-const arts=['calendar','voice','mix','ticket','record','compare','shelf','quiz','persona','records','stat','agents'];
+const arts=['calendar','voice','mix','ticket','record','compare','shelf','quiz','persona','records','stat','agents','epithet','growth','promises'];
 const list=[{section:'封面',title:book.title,body:book.subtitle,art:'ticket'},
  ...book.chapters.map((c,i)=>({...c,section:c.section||'故事 '+(i+1),art:arts.includes(c.art)?c.art:'ticket'}))];
 if (!list[list.length-1].persona) list.push({section:'尾声',title:book.closing,body:book.takeaway,art:'ticket'});
@@ -92,5 +92,12 @@ __ATLAS_pages.js__
 __YEARBOOK_SCORE__
 __YEARBOOK_PLAYER__
 __ATLAS_cover.js__
+// Optional section links for reviewing a long report. Normal reads start at the press.
+function openChapter(){
+  const match=/^#chapter-(\d+)$/.exec(location.hash);
+  if(match&&Number(match[1])<=last)go(Number(match[1]));
+}
+window.addEventListener('hashchange',openChapter);
+openChapter();
 </script>
 </body></html>
