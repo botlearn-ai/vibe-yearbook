@@ -104,42 +104,45 @@ def main():
         c = cards["firstMessage"]
         r = row(c["refs"][0])
         q = clean(r and r["text"], 60)
-        page("firstMessage", "今年第一句", f"{day(r['ts'][:10])}，\n你的第一句话", c["value"][6:],
-             f"今年第一场对话在 {day(r['ts'][:10])} {c['value'][6:]}，你找的是 {c['runtime']}。", 
-             f"你对 {c['runtime']} 说的第一句" + (f"：{q}" if q else "。"), session_facts(c["refs"][0]), q)
+        page("firstMessage", "今年第一句", f"你先找了 {c['runtime']}。", c["value"][6:],
+             f"{day(r['ts'][:10])}，你给 {c['runtime']} 发了今年的第一条消息。",
+             f"第一条消息发给了 {c['runtime']}。", session_facts(c["refs"][0]), q)
     if "comeback" in cards:
         c = cards["comeback"]
-        page("comeback", "隔最久又回来做的事", f"隔了 {c['value']} 天，\n你回到了「{label(c['project'])}」", f"{c['value']} 天",
-             f"{day(c['paused'])}之后，「{label(c['project'])}」放了 {c['value']} 天，{day(c['resumed'])}你又回来了。",
-             f"{c['paused']} 到 {c['resumed']} 之间没有碰它。", session_facts(c["refs"][0]))
+        page("comeback", "隔了多久又回来做", f"你又开始做「{label(c['project'])}」了。", f"{c['value']} 天",
+             f"{day(c['paused'])}聊完这个项目，下一次再提起是 {day(c['resumed'])}。",
+             f"两次对话相隔 {c['value']} 天。", session_facts(c["refs"][0]))
     if "longestProject" in cards:
         c = cards["longestProject"]
-        page("longestProject", "陪你最久的项目", f"「{label(c['project'])}」陪了你 {c['value']} 天", f"{c['value']} 天",
-             f"「{label(c['project'])}」从第一次到最后一次跨了 {c['value']} 天，其中 {c['activeDays']} 天你在做。",
-             f"跨 {c['value']} 天，活跃 {c['activeDays']} 天。", session_facts(c["refs"][0]) + session_facts(c["refs"][-1], 2))
+        page("longestProject", "陪你最久的项目", f"你和 AI 聊「{label(c['project'])}」聊了多久？", f"{c['value']} 天",
+             f"从第一次聊到最后一次，一共跨了 {c['value']} 天。其中有 {c['activeDays']} 天，你跟 AI 聊过这个项目。",
+             f"有 {c['activeDays']} 天聊过这个项目。", session_facts(c["refs"][0]) + session_facts(c["refs"][-1], 2))
     if "streak" in cards:
         c = cards["streak"]
-        page("streak", "连续使用 AI 最久", f"你连着 {c['value']} 天\n没有停下", f"{c['value']} 天",
-             f"{day(c['start'])}到{day(c['end'])}，每天都有对话。", f"{c['start']} 到 {c['end']}。",
+        page("streak", "连续使用 AI 最久", "这段时间，你每天都跟 AI 聊。", f"{c['value']} 天",
+             f"从 {day(c['start'])}到{day(c['end'])}，你每天都给 AI 发过消息。", f"{c['start']} 到 {c['end']}。",
              [(c["start"], "连续的第一天。"), (c["end"], "连续的最后一天。")])
     if "longestSession" in cards:
         c = cards["longestSession"]
-        span = f"前后跨了 {c['spanDays']} 天" if c["spanDays"] > 1 else f"前后 {c['hours']:g} 小时"
-        page("longestSession", "最长的一场对话", "这场对话聊了多久？", f"{c['value']} 轮",
-             f"和 {c['runtime']} 来回 {c['value']} 轮，{span}。", f"{c['value']} 轮，{span}。", session_facts(c["refs"][0]))
+        span = f"前后跨了 {c['spanDays']} 天" if c["spanDays"] > 1 else f"首尾两条消息相隔 {c['hours']:g} 小时"
+        page("longestSession", "最长的一场对话", f"你和 {c['runtime']} 聊了 {c['value']} 轮。", f"{c['value']} 轮",
+             f"这场对话{span}。", f"{c['value']} 轮，{span}。", session_facts(c["refs"][0]))
     if "busiestDay" in cards:
         c = cards["busiestDay"]
-        page("busiestDay", "消息最多的一天", f"{day(c['date'])}，\n你发了 {c['value']} 条", f"{c['value']} 条",
-             f"{day(c['date'])}是你这一年发消息最多的一天。", f"{c['date']} 共 {c['value']} 条。", session_facts(c["refs"][0]))
+        page("busiestDay", "给 AI 发消息最多的一天", f"{day(c['date'])}，你在忙什么？", f"{c['value']} 条",
+             f"这一天，你一共给 AI 发了 {c['value']} 条消息。", f"{c['date']} 共 {c['value']} 条。", session_facts(c["refs"][0]))
     if "latest" in cards:
         c = cards["latest"]
-        page("latest", "最晚的一条消息", f"凌晨 {c['value']}，\n你还在做", c["value"],
-             f"{day(c['date'])}凌晨 {c['value']}，是你这一年最晚的一条消息。", f"{c['date']} {c['value']}。",
-             session_facts(c["refs"][0]))
+        r = row(c["refs"][0])
+        tool = r["runtime"] if r else "AI"
+        page("latest", "最晚的一条消息", f"那天凌晨，你还在跟 {tool} 聊。", c["value"],
+             f"{day(c['date'])}凌晨，你给 {tool} 发了一条消息。", f"{c['date']} {c['value']}。",
+             session_facts(c["refs"][0]), clean(r and r["text"], 40))
     if "peakHour" in cards:
         c = cards["peakHour"]
-        page("peakHour", "最常开口的时段", f"{c['value']}，\n是你最常开口的时候", c["value"],
-             f"一天里你在 {c['value']} 这一小时发得最多，全年 {c['messages']} 条。", f"全年 {c['messages']} 条。", [])
+        end_hour = (int(c["value"][:2]) + 1) % 24
+        page("peakHour", "发消息最多的时段", f"这一小时里，你发过 {c['messages']} 条消息。", c["value"],
+             f"把每天 {c['value']} 到 {end_hour:02}:00 的消息加起来，这个时段最多。", f"全年 {c['messages']} 条。", [])
 
     # Start with a scene the editor can verify. Private drafts never opt quotes into posters.
     discoveries = data.get("discoveries", [])
@@ -166,7 +169,7 @@ def main():
         else:
             if not re.fullmatch(r"好了|可以了|就这样|收工[了啦]?|搞定[了啦]?|晚安|done|all done", phrase, re.I):
                 continue
-            section, title, value = "说完这句话以后", "说完就聊完了吗？", f"{lead['followedWithin10m']} 次"
+            section, title, value = "说完这句话以后", "说完这句，你有时还会接着聊。", f"{lead['followedWithin10m']} 次"
             detail = f"你单独发过 {n} 次「{phrase}」，其中 {lead['followedWithin10m']} 次，没过十分钟你就接着聊了。"
             examples = [row(ref) for pair in lead["examples"] for ref in pair]
         facts = [(e["ts"][:10], clean(e["text"], 110) or detail) for e in examples if e]
@@ -180,7 +183,7 @@ def main():
         word = " ".join(r["text"].split()) if r else ""
         if 2 <= len(word) <= 12 and clean(word, 12):
             n = card["value"]
-            page("catchphrase", "你说得最多的话", f"你对 AI 说过 {n} 次。", f"{n} 次",
+            page("catchphrase", "你说得最多的话", f"你单独发过「{word}」{n} 次。", f"{n} 次",
                  f"这句话出现在 {card['sessions']} 场对话里。", f"「{word}」{n} 次。",
                  [(r["ts"][:10], f"第一次说「{word}」。")], word)
             chapters[-1]["shareDefault"] = False
@@ -190,9 +193,9 @@ def main():
         crew = team["agents"]
         chapters.append({
             "section": "不同 AI 的分工", "art": "agents", "mood": "drive",
-            "title": f"{len(crew)} 款 AI，\n各有各的活儿"[:54],
-            "body": (f"{team['activeDays']} 个活跃日里，有 {team['sharedDays']} 天你用过不止一款 AI。"
-                     + "".join(f"{x['name']} 收到 {x['standout'][0]['messages']} 条提到{x['standout'][0]['name']}的消息。"
+            "title": f"你用过 {len(crew)} 款 AI。",
+            "body": (f"你有 {team['activeDays']} 天跟 AI 聊过天，其中有 {team['sharedDays']} 天用过不止一款 AI。"
+                     + "".join(f"你发给 {x['name']} 的消息里，有 {x['standout'][0]['messages']} 条提到了「{x['standout'][0]['name']}」。"
                                for x in crew[:2] if x.get("standout")))[:240],
             "items": [{"name": x["name"][:32], "value": pct(x["share"]),
                        "detail": (f"{x['messages']:,} 条、{x['sessions']} 场对话、{x['activeDays']} 个活跃日。"
@@ -202,7 +205,7 @@ def main():
     if not chosen and "stubborn" in cards:
         c = cards["stubborn"]
         r = row(c["refs"][0])
-        page("stubborn", "让助手反复修改", f"{c['value']} 场对话，\n你请 AI 再改一版", f"{c['value']} 场",
+        page("stubborn", "让 AI 反复修改", "你请 AI 再改一版。", f"{c['value']} 场",
              "你用过「不对」「重来」或「再改」这样的说法。", f"{c['value']} 场对话里出现了「不对、重来、再改」这类话。",
              [(r["ts"][:10], "第一次在对话里说「不对、重来」这类话。")] if r else [], clean(r and r["text"], 60))
 

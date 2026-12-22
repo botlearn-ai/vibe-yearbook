@@ -84,6 +84,13 @@ class BriefTests(unittest.TestCase):
         draft.write_text(json.dumps(book), encoding="utf-8")
         target, review = self.root/"demo.html", self.root/"review.md"
         args = ["--stats", self.analysis/"stats.json", "--story", draft, "--out", target, "--review", review]
+        for extra in ([], ["--check"]):
+            result = self.cli("render", *args, *extra, fail=True)
+            self.assertIn(b"--first-work", result.stderr)
+            self.assertFalse(target.exists())
+            self.assertFalse(review.exists())
+        args.extend(["--no-first-work", "nonvisual"])
+        self.cli("render", *args, "--check")
         self.cli("render", *args)
         self.assertIn("仅一天", review.read_text(encoding="utf-8"))
         self.assertNotIn("private-goal", target.read_text(encoding="utf-8"))
