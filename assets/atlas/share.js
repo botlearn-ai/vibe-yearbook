@@ -27,11 +27,23 @@ const logoReady=agentLogo();
 function printFacts(){
   const facts=[];
   const stats=book.chapters.filter(c=>c.art==='stat'&&c.shareDefault!==false);
+  // The receipt leads with the year's "most" lines, in the order a reader would retell them.
+  // Habits and plain totals only fill the rows that are left.
+  const metrics=[
+    ['phrase','说得最多的话',/^[\d,]+\s*次$/,'bubble'],
+    ['project','陪你最久的项目',/^[\d,]+\s*天$/,'heart'],
+    ['calendar','连续使用 AI 最久的一次',/^[\d,]+\s*天$/,'calendar'],
+    ['talk','最长的一场对话',/^[\d,]+\s*轮$/,'star'],
+    ['night','最晚的一条消息',/^(?:[01]?\d|2[0-3]):[0-5]\d$/,'moon'],
+    ['daily','消息最多的一天',/^[\d,]+\s*条$/,'ruler'],
+    ['clock','最常开口的时段',/^(?:[01]?\d|2[0-3]):[0-5]\d$/,'clock']
+  ];
   // Current drafts headline the phrase and put its count in the title.
   // Older drafts put the count directly in the metric.
   function metricValue(c){
     const value=c.items[0].value;
-    if(c.scene!=='phrase'||value!==c.quote)return value;
+    // The headline may wrap the phrase in corner brackets.
+    if(c.scene!=='phrase'||value.replace(/^「|」$/g,'')!==c.quote)return value;
     const counts=c.title.match(/[0-9][0-9,]*\s*次/g);
     return counts?.length===1?counts[0]:'';
   }
@@ -61,18 +73,8 @@ function printFacts(){
       facts.push([icon,legacy?'用问候语开场':label,c.items[0].value]);
     }
   }
-  // Three rows on a sparse year. Let verified habits earn up to two more.
-  const limit=Math.min(5,Math.max(3,facts.length+1));
-  if(facts.length===limit)return facts;
-  const metrics=[
-    ['phrase','常说的话',/^[\d,]+\s*次$/,'bubble'],
-    ['calendar','连续使用 AI 最久',/^[\d,]+\s*天$/,'calendar'],
-    ['night','最晚发消息',/^(?:[01]?\d|2[0-3]):[0-5]\d$/,'moon'],
-    ['talk','最长的一场对话',/^[\d,]+\s*轮$/,'star'],
-    ['thanks','表达感谢',/^[\d,]+\s*次$/,'heart'],
-    ['clock','发消息最多的时段',/^(?:[01]?\d|2[0-3]):[0-5]\d$/,'clock'],
-    ['daily','一天最多发的消息',/^[\d,]+\s*条$/,'star']
-  ];
+  // Up to four "most" lines. Habits only complete a sparse receipt, or add one closing row.
+  const habitRows=facts.splice(0);
   for(const [scene,label,pattern,icon] of metrics){
     const chapter=stats.find(c=>c.scene===scene&&pattern.test(metricValue(c)));
     if(!chapter)continue;
@@ -80,12 +82,18 @@ function printFacts(){
     if(scene==='phrase'){
       // Never publish arbitrary quotes or a user's private identifiers.
       if(!/^(hi|hello|ok|你好|继续|谢谢|好的|好了|在吗|还在吗|可以|好|辛苦了)$/i.test(chapter.quote))continue;
-      name='说过「'+chapter.quote+'」';
+      name='说得最多的话「'+chapter.quote+'」';
     }
     if(facts.some(row=>row[0]===icon))continue;
     facts.push([icon,name,metricValue(chapter)]);
-    if(facts.length===limit)return facts;
+    if(facts.length===4)break;
   }
+  const limit=facts.length<3?3:Math.min(5,facts.length+1);
+  for(const row of habitRows){
+    if(facts.length===limit)break;
+    if(!facts.some(f=>f[0]===row[0]))facts.push(row);
+  }
+  if(facts.length>=3)return facts;
   const months=Array(12).fill(0);
   for(const counts of Object.values(s.monthly))counts.forEach((v,i)=>months[i]+=v);
   const day=new Date(Date.UTC(s.year,0,s.days.indexOf(peak)+1));
