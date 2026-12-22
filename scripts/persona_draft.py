@@ -210,7 +210,7 @@ def main():
              [(r["ts"][:10], "第一次在对话里说「不对、重来」这类话。")] if r else [], clean(r and r["text"], 60))
 
     draft = {
-        "title": f"我的 {year}\nVibe Coding 年度总结", "subtitle": "今年你用 AI 做了哪些事？",
+        "title": f"我的 {year}\nAI 年度回忆录", "subtitle": "今年你用 AI 做了哪些事？",
         "scope": (f"{year} 年按 UTC+8 统计，本机 {len(stats['runtimes'])} 款助手共 {stats['messages']:,} 条本人消息、"
                   f"{stats['sessions']:,} 场对话、{stats['activeDays']} 个活跃日。数据卡按 references/persona.md 计算，"
                   "未读 AI 回复。这是自动生成的待审草稿。")[:700],

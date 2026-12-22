@@ -44,6 +44,12 @@ class AtlasTests(unittest.TestCase):
         self.assertNotIn('"art":"persona"', html)
         self.assertNotIn(self.raw["chapters"][-1]["section"], html)
         self.assertNotIn("share-tabs", html)
+        self.assertIn("<h1>AI 年度回忆录</h1>", html)
+        self.assertNotIn("Vibe Coding 年度总结", html)
+        self.assertNotIn("AI 使用年鉴", html)
+        self.assertIn("const posterTitle='AI 年度回忆录'", html)
+        self.assertEqual(html.count("type(posterTitle,"), 2)
+        self.assertIn("s.year+' '+posterTitle", html)
         self.assertNotIn("称号海报", html)
         self.assertEqual(html.count("function drawCourseQR("), 1)
         for key in ("auto", "menu", "stats", "poster"):

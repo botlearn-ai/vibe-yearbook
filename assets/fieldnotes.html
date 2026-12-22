@@ -251,7 +251,7 @@ function poster(){
    ctx.drawImage(img,226,149,748,637);
    if(!dialog.open||!sheet.contains(status))return;
    sheet.replaceChildren();
-   const output=add(sheet,'img');output.alt='年度海报预览，做一本自己的 AI 使用年鉴，右下角为 BotLearn 网站二维码';output.src=canvas.toDataURL('image/png');
+   const output=add(sheet,'img');output.alt='年度海报预览，做一本自己的 AI 年度回忆录，右下角为 BotLearn 网站二维码';output.src=canvas.toDataURL('image/png');
    const a=add(sheet,'a','下载 PNG 海报','btn');a.href=output.src;a.download='fieldnotes-'+s.year+'.png';
    add(sheet,'p','也可以长按图片保存。分享前，请检查标题和统计数字。')
  };
