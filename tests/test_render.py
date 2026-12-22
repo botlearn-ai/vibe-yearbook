@@ -70,9 +70,9 @@ class RenderTests(unittest.TestCase):
                 self.assertNotIn("__YEARBOOK_", html)
                 self.assertEqual(html.count("function drawCourseQR("), 1)
                 self.assertEqual(html.count("drawCourseQR("), 2)
-                self.assertIn("做一本自己的 AI 使用年鉴", html)
+                self.assertIn("做一本自己的 AI 年度回忆录", html)
                 self.assertIn("ctx.fillText('做一本自己的'", html)
-                self.assertIn("const title = 'AI 使用年鉴'", html)
+                self.assertIn("const title = 'AI 年度回忆录'", html)
                 self.assertNotIn("扫码看 BotLearn 课程", html)
 
     def test_interactive_projection(self):

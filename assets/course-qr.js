@@ -78,7 +78,7 @@ function drawCourseQR(ctx, ink, accent, fieldnotes = false, receipt = null) {
   ctx.fillStyle=ink;
   ctx.fillText('做一本自己的',0,0);
   ctx.font='900 66px '+face;
-  const title = 'AI 使用年鉴';
+  const title = 'AI 年度回忆录';
   const width = Math.min(362,ctx.measureText(title).width);
   ctx.fillStyle=fieldnotes?'#c5d2ad':'#ffda42';
   ctx.beginPath();

@@ -1,5 +1,6 @@
 // The same print is shown, enlarged and saved. Only public, bounded facts reach the paper.
 let printURL='',printBlob;
+const posterTitle='AI 年度回忆录';
 const receiptInk='#202852';
 // Use the full message totals, independent of which agents made the story.
 function mostUsedAgent(ranked,total){
@@ -219,7 +220,7 @@ function drawPrint(facts,portrait,logo,scene){
     const {atlas}=scene;
     c.save();c.translate(155,249);c.rotate(-.088);
     type(s.year,0,0,185,434,700,'left',ink);
-    type('Vibe Coding 年度总结',0,105,47,445,700,'left',ink);
+    type(posterTitle,0,105,47,445,700,'left',ink);
     c.restore();
     // The chin rests at the paper edge. Only the fingers cast shadows onto the slip.
     c.save();
@@ -332,11 +333,10 @@ function drawPrint(facts,portrait,logo,scene){
   c.drawImage(scene.brand,-10,-104,66,66);
   type('BotLearn',67,-53,49,380,700,'left',ink);
   type('做一本自己的',0,23,37,400,600,'left',ink);
-  const invitation='AI 使用年鉴';
   c.font='700 51px '+face;
-  const titleWidth=Math.min(360,c.measureText(invitation).width);
+  const titleWidth=Math.min(360,c.measureText(posterTitle).width);
   round(c,-3,81,titleWidth+8,18,4,'#ffda58');
-  type(invitation,0,92,51,360,700,'left',ink);
+  type(posterTitle,0,92,51,360,700,'left',ink);
   c.strokeStyle=red;c.lineWidth=7;c.lineCap=c.lineJoin='round';
   c.beginPath();c.moveTo(titleWidth+33,77);
   c.bezierCurveTo(369,81,421,44,384,33);
@@ -347,7 +347,7 @@ function drawPrint(facts,portrait,logo,scene){
   return canvas;
 }
 function printDescription(facts){
-  return [s.year+' Vibe Coding 年度总结',book.displayName||book.owner?.name,s.first,s.last,summary,
+  return [s.year+' '+posterTitle,book.displayName||book.owner?.name,s.first,s.last,summary,
     topAgent&&('最常用的 Agent '+topAgent.name+'，消息占比 '+topAgent.share),
     ...facts.map(([,k,v])=>k+' '+v),printLine(),book.epithet?.zh,book.epithet?.en].filter(Boolean).join('，');
 }

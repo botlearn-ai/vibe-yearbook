@@ -1,4 +1,4 @@
-# Vibe Yearbook · 我的 Vibe Coding 年报
+# Vibe Yearbook · 我的 AI 年度回忆录
 
 **[打开打字机主题示例](https://dl.botlearn.com.cn/yearbook/demo.html)** · [复制提示词](#直接发给你的-agent) · [查看 Skill](SKILL.md) · [下载离线工具包](https://dl.botlearn.com.cn/yearbook/vibe-yearbook.zip)
 
@@ -9,10 +9,10 @@ Vibe Yearbook 会让 Agent 从跨设备的会话里找出**你做成了什么，
 把这句话发给能读取会话、能写文件的助手。默认回顾今年，也可在末尾指定年份、项目或「带音乐自动翻页」。
 
 ```text
-请按 https://dl.botlearn.com.cn/yearbook/SKILL.md 生成我的 Vibe Coding 年报。
+请按 https://dl.botlearn.com.cn/yearbook/SKILL.md 生成我的 AI 年度回忆录。
 ```
 
-助手无需访问 GitHub。无法下载时，把[离线工具包](https://dl.botlearn.com.cn/yearbook/vibe-yearbook.zip)发给助手，附上「请按附件里的 SKILL.md 生成我的 Vibe Coding 年报」。也可使用 [GitHub 源码包](https://github.com/botlearn-ai/vibe-yearbook/archive/refs/heads/main.zip)。没有会话权限时，请提供获准分析的导出。
+助手无需访问 GitHub。无法下载时，把[离线工具包](https://dl.botlearn.com.cn/yearbook/vibe-yearbook.zip)发给助手，附上「请按附件里的 SKILL.md 生成我的 AI 年度回忆录」。也可使用 [GitHub 源码包](https://github.com/botlearn-ai/vibe-yearbook/archive/refs/heads/main.zip)。没有会话权限时，请提供获准分析的导出。
 
 ## 这份年报会追问什么
 
@@ -34,7 +34,7 @@ Vibe Yearbook 会让 Agent 从跨设备的会话里找出**你做成了什么，
 
 使用放映版（`--theme show`）时，点封面开始播放。点「自动翻页」可切成手动，用方向键或左右滑动来看。点开记录会暂停，关掉后接着播。作品集、对照和猜题由故事决定。点「海报」保存 PNG，点「统计」查看范围并下载配乐。
 
-[放映版和唱片版海报](examples/course-poster.png)采用贴纸式二维码，[手记版海报](examples/fieldnotes-poster.png)采用墨绿色双线边框。海报底部写着「做一本自己的 AI 使用年鉴」，手绘箭头指向右下角的二维码。扫码打开 [BotLearn 网站](https://course.botlearn.com.cn/)。二维码在浏览器内离线绘制，不携带个人数据或年报链接。旧版 HTML 和网页演示可能仍使用原海报。用当前仓库的模板配合已有统计和成稿重新渲染即可，无需重扫历史。
+[放映版和唱片版海报](examples/course-poster.png)采用贴纸式二维码，[手记版海报](examples/fieldnotes-poster.png)采用墨绿色双线边框。海报底部写着「做一本自己的 AI 年度回忆录」，手绘箭头指向右下角的二维码。扫码打开 [BotLearn 网站](https://course.botlearn.com.cn/)。二维码在浏览器内离线绘制，不携带个人数据或年报链接。旧版 HTML 和网页演示可能仍使用原海报。用当前仓库的模板配合已有统计和成稿重新渲染即可，无需重扫历史。
 
 默认配乐在浏览器本地合成。钢琴开场，贝斯和鼓加入，吉他在片尾带回开头的旋律。首末记录之间，每个有消息的日子在伴奏里都有一个音，音高随消息量变化。也能嵌入自己的 MP3。详见 [放映和配乐](references/show.md) 与 [自制主题](references/editorial.md)。
 

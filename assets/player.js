@@ -49,7 +49,7 @@ function draw(n){
   pos=n;
   const t=list[n],coverPage=!n||n===last;
   document.body.style.setProperty('--tint',coverPage?'#fff3d9':['#ffbf51','#c9f668','#bfaafa','#92cdff','#ffc3d7','#8adfc7'][(n-1)%6]);
-  $('part').textContent=!n?(book.tagline||'我的 Vibe Coding 年报'):n===last?summary:t.section;
+  $('part').textContent=!n?(book.tagline||'我的 AI 年度回忆录'):n===last?summary:t.section;
   $('tag').textContent=!n?(book.theme==='album'?'SIDE A':'VIBE '+s.year):n===last?'END':pad(n);
   $('title').textContent=t.title;
   $('title').classList.toggle('long',Array.from(t.title).length>20);
@@ -360,7 +360,7 @@ function poster(){
      ctx.font='35px monospace';ctx.fillText(s.first+'  —  '+s.last,96,1390,640);
    }
    drawCourseQR(ctx,ink,red);
- const poster=add('img','');poster.alt='我的年度海报'+(book.epithet?'，年度称号'+book.epithet.zh+'（'+book.epithet.en+'）':'')+'，做一本自己的 AI 使用年鉴，右下角为 BotLearn 网站二维码';poster.src=c.toDataURL('image/png');const dl=add('a','保存 PNG 海报','btn');dl.href=poster.src;dl.download='vibe-'+s.year+'.png';add('p','也可长按保存。','sub')};
+ const poster=add('img','');poster.alt='我的年度海报'+(book.epithet?'，年度称号'+book.epithet.zh+'（'+book.epithet.en+'）':'')+'，做一本自己的 AI 年度回忆录，右下角为 BotLearn 网站二维码';poster.src=c.toDataURL('image/png');const dl=add('a','保存 PNG 海报','btn');dl.href=poster.src;dl.download='vibe-'+s.year+'.png';add('p','也可长按保存。','sub')};
  img.onerror=()=>{status.textContent='此浏览器不支持海报导出，请用系统截图。'};
  img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(artwork)
 }
@@ -431,7 +431,7 @@ window.addEventListener('keydown',e=>{
 });
 document.addEventListener('visibilitychange',()=>{if(document.hidden){resumeAfter=false;stop()}});
 if(el)window.addEventListener('resize',resize);
-document.title=readerMode?'BotLearn '+s.year+' Vibe Coding 年度总结':book.title.replace(/\n/g,'')+' · '+s.year+' Vibe Yearbook';
+document.title=readerMode?'BotLearn '+s.year+' AI 年度回忆录':book.title.replace(/\n/g,'')+' · '+s.year+' Vibe Yearbook';
 document.body.classList.toggle('demo',book.demo);$('year').textContent=s.year;
 if($('who')&&book.owner){
   $('ownerName').textContent=book.owner.name;$('ownerName').hidden=false;
