@@ -9,6 +9,19 @@ function rememberResult(){
   resultSeen=true;
   try{localStorage.setItem(resultKey,'1')}catch{}
 }
+const portraitResult=matchMedia('(max-aspect-ratio:6/5)');
+function actionIcon(id){
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  const use=document.createElementNS(svg.namespaceURI,'use');
+  svg.setAttribute('viewBox','0 0 24 24');
+  svg.setAttribute('aria-hidden','true');
+  use.setAttribute('href','#'+id);
+  svg.append(use);
+  return svg;
+}
+function updateSaveLabel(){
+  if(pos===last)$('read').replaceChildren(actionIcon('download-icon'),portraitResult.matches?'保存海报':'保存分享海报');
+}
 function atlasControls(t,start,end){
   const label=muted?'取消静音':'静音';
   $('mute').title=label;
@@ -23,7 +36,7 @@ function atlasControls(t,start,end){
   $('read').className='btn';
   $('prev').title=pos===1?'返回封面':'上一页';
   $('prev').setAttribute('aria-label',$('prev').title);
-  $('read').textContent=end?'保存分享海报':'下一页';
+  if(!end)$('read').textContent='下一页';
   $('read').classList.toggle('forward',!end);
   $('read').disabled=false;
   const secondary=end?'再看一次':t.quiz?'猜一猜':t.items?.length>1?'展开详情':'';
@@ -31,6 +44,7 @@ function atlasControls(t,start,end){
   $('go').hidden=!secondary;
 }
 function bindAtlasControls(){
+  portraitResult.addEventListener('change',updateSaveLabel);
   const rail=$('rail');
   rail.setAttribute('aria-valuemax',last);
   for(let i=0;i<last;i++)rail.append(document.createElement('span'));
@@ -47,7 +61,7 @@ function bindAtlasControls(){
   $('read').onclick=()=>pos===last?openPoster():go(pos+1);
   // Buttons sit above the native scroll layer. Wheel input there still feeds the paper.
   $('app').addEventListener('wheel',e=>{
-    if(pos!==last||modal.open||e.ctrlKey||!e.target.closest('button')||e.target.closest('.paper-scroll'))return;
+    if(pos!==last||modal.open||e.ctrlKey||!e.target.closest('button,a')||e.target.closest('.paper-scroll'))return;
     const unit=e.deltaMode===1?16:e.deltaMode===2?innerHeight:1;
     document.querySelector('.paper-scroll')?.scrollBy(0,e.deltaY*unit);
   },{passive:true});
@@ -130,6 +144,11 @@ function atlasPage(t,n){
   document.body.classList.toggle('on-cover',!n);
   $('rail').setAttribute('aria-valuenow',n);
   [...$('rail').children].forEach((segment,i)=>segment.classList.toggle('filled',i<n));
+  // The only external destination is the same public homepage as the poster QR.
+  const course=$('course');
+  course.hidden=n!==last;
+  if(n===last)course.href=courseHome;
+  else course.removeAttribute('href');
   $('copy').scrollTop=0;
   $('intro').hidden=!!n;
   $('sample').hidden=!book.demo;
@@ -137,7 +156,17 @@ function atlasPage(t,n){
     if(coverButton.isConnected)coverButton.replaceWith($('read'));
     else document.querySelector('.press .read').append($('read'));
     window.dispatchEvent(new Event('atlas-return'));
-  }else if($('read').parentElement!==buttons)buttons.insertBefore($('read'),$('go'));
+  }else if($('read').parentElement!==buttons)buttons.insertBefore($('read'),$('course'));
+  // Replay takes the place of the result shortcut in the header.
+  const replay=$('go');
+  if(n===last){
+    $('mute').before(replay);
+    replay.title='再看一次';
+    updateSaveLabel();
+  }else if(replay.parentElement!==buttons){
+    buttons.append(replay);
+    replay.removeAttribute('title');
+  }
   $('part').textContent=t.section;
   const quote=t.quote===t.headline?'':t.quote;
   const caption=kind==='epithet'?book.epithet.zh+' · '+book.epithet.en:kind==='phrase'&&quote?.length<=24?quote:'';

@@ -36,6 +36,7 @@ function inspectSlides() {
     if (atlas && i === last) continue; // Exercise the async preview with the download test.
     if (atlas) go(i);
     else $('rail').children[i].click();
+    if (atlas && (!$('course').hidden || $('course').hasAttribute('href'))) return [i,'课程入口只应显示在末页'];
     const illustration = atlas ? (!i || $('prop').firstElementChild) : $('art').querySelector('svg');
     if (pos !== i || !illustration ||
         $('title').textContent !== list[i].title || $('body').textContent !== list[i].body)
@@ -194,7 +195,7 @@ async function verify(browser, html, mobile) {
         !book.chapters.some(t=>t.persona) && !document.querySelector('#customize,.choice,input[type=checkbox],.poster-paper') &&
         (!!props.portrait===!!book.epithet) && printFacts().length>=3 && printFacts().length<=5 &&
         document.querySelector('.receipt').getAttribute('aria-label')===printDescription(printFacts()) &&
-        $('read').textContent==='保存分享海报');
+        $('read').textContent===(matchMedia('(max-aspect-ratio:6/5)').matches?'保存海报':'保存分享海报'));
       await page.waitForFunction(()=>getComputedStyle(document.querySelector('.buttons')).opacity==='1' &&
         getComputedStyle(document.querySelector('.buttons')).visibility==='visible' &&
         document.querySelector('.receipt').getBoundingClientRect().top < document.querySelector('.feed').getBoundingClientRect().bottom-50);
@@ -202,6 +203,22 @@ async function verify(browser, html, mobile) {
       const initial = await page.locator('.receipt').boundingBox();
       const title = await page.locator('#title').boundingBox();
       const cta = await page.locator('#read').boundingBox();
+      await check(() => {
+        const link=$('course');
+        return !link.hidden && link.href==='https://course.botlearn.com.cn/?utm_source=yearbook_final' && link.target==='_blank' &&
+          link.relList.contains('noopener') && link.relList.contains('noreferrer');
+      });
+      const course = await page.locator('#course').boundingBox();
+      const replay = await page.locator('#go').boundingBox();
+      assert(course.x>=cta.x+cta.width && course.x+course.width<=viewport.width);
+      assert(Math.abs(course.y-cta.y)<1 && Math.abs(course.height-cta.height)<1);
+      const mute = await page.locator('#mute').boundingBox();
+      assert(replay.x+replay.width<mute.x && Math.abs(replay.y-mute.y)<1);
+      assert(mobile ? replay.y+replay.height<title.y : course.x+course.width<initial.x);
+      await check(() => ['read','course'].every(id => {
+        const icon=$(id).firstElementChild;
+        return icon.matches('svg[aria-hidden=true]') && icon.getBoundingClientRect().width>0;
+      }));
       const lip = await page.locator('.feed').evaluate(node=>node.getBoundingClientRect().bottom);
       assert(initial.x>0 && initial.x+initial.width<viewport.width && initial.y>0);
       assert(Math.abs(initial.y+initial.height-lip)<1 && lip>viewport.height*.84 && lip<viewport.height);
@@ -237,7 +254,7 @@ async function verify(browser, html, mobile) {
       await check(()=>document.querySelector('.poster-paper').getAttribute('aria-pressed')==='true');
       await press('#close');
       await press('#prev');
-      await check(()=>pos===last-1);
+      await check(()=>pos===last-1 && $('course').hidden && !$('course').hasAttribute('href'));
       await press('#read');
       await check(()=>pos===last && !modal.open);
     } else if (mobile) {

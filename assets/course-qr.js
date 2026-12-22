@@ -1,4 +1,5 @@
 // Fixed QR for https://course.botlearn.com.cn/?utm_source=yearbook_poster (byte mode, version 4-M).
+const courseHome='https://course.botlearn.com.cn/?utm_source=yearbook_final';
 // Draw whole pixels, with four white modules of quiet space on every side.
 function drawCourseQR(ctx, ink, accent, fieldnotes = false, receipt = null) {
   const rows = [
