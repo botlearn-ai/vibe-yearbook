@@ -42,7 +42,7 @@ class AtlasTests(unittest.TestCase):
         self.assertNotIn("showChoices", html)
         self.assertNotIn('class="award"', html)
         self.assertNotIn('"art":"persona"', html)
-        self.assertNotIn('我的 2025 Vibe Coding 人格', html)
+        self.assertNotIn(self.raw["chapters"][-1]["section"], html)
         self.assertNotIn("share-tabs", html)
         self.assertNotIn("称号海报", html)
         self.assertEqual(html.count("function drawCourseQR("), 1)

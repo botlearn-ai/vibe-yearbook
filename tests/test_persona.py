@@ -127,15 +127,15 @@ class PersonaRenderTests(unittest.TestCase):
         bad = copy.deepcopy(self.draft)
         bad["chapters"][-1]["persona"]["code"] = "XYZW"
         with self.assertRaises(ValueError):
-            render.validate_story(bad, 2025)
+            render.validate_story(bad, self.stats["year"])
         bad = copy.deepcopy(self.draft)
         del bad["chapters"][0]["items"][0]["value"]
         with self.assertRaises(ValueError):
-            render.validate_story(bad, 2025)
+            render.validate_story(bad, self.stats["year"])
         bad = copy.deepcopy(self.draft)
         bad["chapters"][-1]["items"].pop()
         with self.assertRaises(ValueError):
-            render.validate_story(bad, 2025)
+            render.validate_story(bad, self.stats["year"])
 
 
 class CleanupAndTraitTests(unittest.TestCase):
