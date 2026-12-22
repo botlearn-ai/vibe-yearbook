@@ -193,9 +193,15 @@ function atlasPage(t,n){
     row.classList.add('team');
     prop.prepend(mascot());
     row.append(element('b','paper-title','发给各款 AI 的消息占比'));
-    for(const item of t.items){
+    // The bar is the share of all messages. A draft may show "69%" or "3,261 条" as the value,
+    // so read the share from the counted messages whenever the assistant is known.
+    const total=Object.values(s.runtimes).reduce((a,b)=>a+b,0);
+    const amounts=t.items.map(item=>Number(String(item.value).replace(/[^\d.]/g,'')));
+    const sum=amounts.reduce((a,b)=>a+b,0);
+    for(const [i,item] of t.items.entries()){
       const line=element('div','share-line'),fill=element('i','');
-      const pct=parseFloat(item.value);
+      const pct=item.name in s.runtimes&&total?s.runtimes[item.name]/total*100
+        :/%\s*$/.test(item.value)?amounts[i]:sum?amounts[i]/sum*100:NaN;
       fill.style.setProperty('--pct',(Number.isFinite(pct)?clamp(pct,0,100):0)+'%');
       line.append(toolLabel(item.name),element('strong','',item.value),fill);
       row.append(line);
