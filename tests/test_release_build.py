@@ -1,5 +1,6 @@
 """Public download artifacts must reproduce, stay offline and exclude unrelated files."""
 from hashlib import sha256
+import json
 from pathlib import Path
 import re
 import shutil
@@ -59,6 +60,11 @@ class ReleaseBuildTests(unittest.TestCase):
                 digest, name = line.split("  ")
                 self.assertEqual(sha256(z.read("vibe-yearbook/" + name)).hexdigest(), digest)
         html = (self.out / "demo.html").read_text(encoding="utf-8")
+        data = html.split('<script id="data" type="application/json">', 1)[1].split("</script>", 1)[0]
+        stats, story = json.loads(data)
+        self.assertEqual(stats["year"], 2026)
+        self.assertIn("2026", story["title"])
+        self.assertIn("2026", story["scope"])
         self.assertIn("保存分享海报", html)
         self.assertNotIn("生成长图", html)
         self.assertIn("connect-src 'none'", html)
