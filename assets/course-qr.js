@@ -1,4 +1,5 @@
-// Fixed QR for https://course.botlearn.com.cn/ (byte mode, version 3-Q).
+// The final page link and the precomputed QR (byte mode, version 3-Q) share this destination.
+const courseHome='https://course.botlearn.com.cn/';
 // Draw whole pixels, with four white modules of quiet space on every side.
 function drawCourseQR(ctx, ink, accent, fieldnotes = false, receipt = null) {
   const rows = [

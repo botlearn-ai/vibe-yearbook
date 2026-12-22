@@ -446,6 +446,8 @@ async function openPoster(){
     pane.append(image);
     const actions=element('div','poster-actions');
     const copy=element('button','btn copy-png','复制图片'),save=element('a','btn','保存图片');
+    copy.prepend(actionIcon('copy-icon'));
+    save.prepend(actionIcon('download-icon'));
     save.href=printURL;save.download='botlearn-'+s.year+'-年度小票.png';
     copy.onclick=async()=>{
       copy.disabled=true;
