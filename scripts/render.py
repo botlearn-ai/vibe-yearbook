@@ -258,6 +258,13 @@ ART = ("calendar", "mix", "ticket", "record", "compare", "shelf", "quiz", "perso
 FIT = {"section": 12, "name": 8, "detail": 32, "quote": 40, "growth": 19, "promise": 18}
 
 
+def stat_pages(story):
+    """Count data pages: the number may be the big text, or sit in the title beside a quoted phrase."""
+    return sum(1 for c in story["chapters"]
+               if c["art"] in ("stat", "records") and c.get("items")
+               and re.search(r"\d", c["items"][0]["value"] + c["title"]))
+
+
 def fit_warnings(story):
     """Name fields the built-in art will cut, so the draft is fixed before rendering."""
     notes = []
@@ -581,6 +588,10 @@ def main():
             elif not story["demo"]:
                 print("Atlas 首章使用插画，未嵌入真实截图。交付时说明原因。", file=sys.stderr)
         notes = fit_warnings(story) if path == ASSETS / "album.html" else []
+        if atlas and not story["demo"] and stat_pages(story) < 5:
+            print("提示：" "带数字的年度之最只有 %d 页，少于 5 页。按 references/persona.md 的页面顺序补齐："
+                         "陪你最久的项目、连续使用 AI 最久的一次、最长的一场对话、最晚的一条消息、"
+                         "你说得最多的话、年度爱用 Agent。" % stat_pages(story), file=sys.stderr)
         for note in notes:
             print("提示：" + note, file=sys.stderr)
         if a.check:
