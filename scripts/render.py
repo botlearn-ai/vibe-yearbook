@@ -371,17 +371,38 @@ ATLAS_BACKDROPS = {"work": "sky", "launch": "sky", "phrase": "voice", "talk": "d
 ATLAS_SCENES = (
     ("连续", "calendar"),
     ("最长的项目|陪你最久|捡起来|又回来做", "project"),
-    ("灵感|活跃时段|开口的时段|对话时刻", "clock"),
+    ("灵感|活跃时段|开口的时段|发消息最多的时段|对话时刻", "clock"),
     ("最晚|夜里|凌晨|深夜", "night"),
     ("最多的话|口头禅", "phrase"),
     ("最长的一场|最长对话|打招呼|开场白|说完这句话以后", "talk"),
     ("长对话|超过 50 轮", "threads"),
-    ("谢谢|礼貌", "thanks"),
-    ("第一句", "launch"),
+    ("谢谢|礼貌|道谢", "thanks"),
+    ("第一句|第一个项目|第一件作品|首个项目", "launch"),
     ("最投入|最忙的一天|消息最多的一天", "daily"),
     ("同日切换|换着用|多助手", "switch"),
     ("死磕|反复修改", "revise"),
 )
+
+
+ATLAS_GUIDE = re.compile(r"翻页(?:之)?前|(?:年报)?(?:阅读|翻页|操作)(?:指南|说明|提示|引导)|如何(?:阅读|翻阅)这(?:本|份)年报")
+ATLAS_INSTRUCTION = re.compile(
+    r"^(?:请|先|不妨|试试|试着|你可以|现在|接着|再|来|把)*"
+    r"(?:鼠标|光标|点(?!点)|按|滑|[向往][左右上下]滑|将鼠标|移动鼠标)"
+    r".{0,20}(?:下页|下一页|上一页|翻页|翻几页|读年报|看年报|这份年报)")
+
+
+def atlas_content(story):
+    """Reject extra tutorials without silently changing chapter numbers in the audit."""
+    content = [c for c in story["chapters"] if not c.get("persona")]
+    require(content, "请至少提供一段非人格章节的年报正文")
+    for n, chapter in enumerate(content, 1):
+        # A real product story may quote the user's feedback about a button.
+        guide = ATLAS_GUIDE.fullmatch(chapter["section"])
+        instruction = any(ATLAS_INSTRUCTION.match(re.sub(r"\s+", "", chapter.get(k, "")))
+                          for k in ("title", "headline", "body"))
+        require(not guide and not instruction,
+                f"第 {n} 章是阅读引导。删除翻页教程，更新 cases 章号，直接从用户的作品或真实经历开始。")
+    return content
 
 
 def atlas_scene(chapter, index, first_work):
@@ -486,12 +507,13 @@ def atlas_template(template, first_work, scenes, epithet=None):
     return template.replace("__ATLAS_PICTURE__", picture)
 
 
-def assemble(path, stats, story, music=None, first_work=None):
+def assemble(path, stats, story, music=None, first_work=None, *, require_work=False):
     template = path.read_text(encoding="utf-8-sig")
     if path == ASSETS / "atlas.html":
-        # Old drafts may end in a personality card. Keep only the actual stories.
-        content = [c for c in story["chapters"] if not c.get("persona")]
-        require(content, "请至少提供一段非人格章节的年报正文")
+        content = atlas_content(story)
+        require(first_work or not require_work,
+                "请先用 scripts/find_work.py 在获准的项目目录查找首件作品，核实截图后加 --first-work WORK/first.png。"
+                "确实无图才用 --no-first-work unavailable、private 或 nonvisual。")
         chapters = [dict(c, scene=atlas_scene(c, i, first_work)) for i, c in enumerate(content)]
         for chapter in chapters:
             if chapter["scene"] in ATLAS_BOARDS:
@@ -524,7 +546,10 @@ def main():
     ap.add_argument("--theme", choices=THEMES, help="内置主题，默认使用 story.theme 或 atlas")
     ap.add_argument("--template", type=Path, help="已人工审查的本机单文件 HTML，优先于 --theme")
     ap.add_argument("--music", type=Path, help="可选，嵌入有使用权的本地 MP3，保留按日生成的配乐以供切换")
-    ap.add_argument("--first-work", type=Path, help="atlas 首章展示的已脱敏 PNG 原图，会完整嵌入报告")
+    work = ap.add_mutually_exclusive_group()
+    work.add_argument("--first-work", type=Path, help="atlas 首章展示的已脱敏 PNG 原图，会完整嵌入报告")
+    work.add_argument("--no-first-work", choices=("unavailable", "private", "nonvisual"),
+                      help="无可核实的原图、不可公开或无可视产物时，明确使用插画")
     ap.add_argument("--review", type=Path, help="同时复核成稿内的私有 cases，写入新 .md 文件")
     ap.add_argument("--check", action="store_true", help="只校验成稿并提示插图会截断的字段，不写文件")
     ap.add_argument("--force", action="store_true", help="覆盖本次任务自己生成的同名成品和复核文件")
@@ -545,9 +570,16 @@ def main():
                     "请使用与 stats.json 相同批次的 projects.json")
             review = audit(matrix, story, draft)
         path = select_template(story, a.theme, a.template)
-        if path == ASSETS / "atlas.html":
+        atlas = path == ASSETS / "atlas.html"
+        require(atlas or not a.no_first_work, "--no-first-work 仅适用于 atlas 主题")
+        require_work = "cases" in draft and not story["demo"] and not a.no_first_work
+        html = assemble(path, stats, story, a.music, a.first_work, require_work=require_work)
+        if atlas:
             story = dict(story, chapters=[c for c in story["chapters"] if not c.get("persona")])
-        html = assemble(path, stats, story, a.music, a.first_work)
+            if a.first_work:
+                print("Atlas 首章将展示作品截图。请核对截图、标题、引语属于同一项目。", file=sys.stderr)
+            elif not story["demo"]:
+                print("Atlas 首章使用插画，未嵌入真实截图。交付时说明原因。", file=sys.stderr)
         notes = fit_warnings(story) if path == ASSETS / "album.html" else []
         for note in notes:
             print("提示：" + note, file=sys.stderr)

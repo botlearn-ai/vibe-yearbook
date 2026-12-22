@@ -24,7 +24,8 @@ const intro=list[1], count=s.messages, firstQuote=intro.quote||intro.body;
 $('pressYear').textContent=s.year;
 const name=book.displayName||book.owner?.name;
 q('.recipient').textContent=name ? name+'，' : '';
-if(book.epithet)$('greeting').textContent='今年的你是「'+book.epithet.zh+'」';
+if(book.tagline && Array.from(book.tagline).length<=18 && !book.tagline.includes('\n'))$('greeting').textContent=book.tagline;
+else if(book.epithet)$('greeting').textContent='今年的你是「'+book.epithet.zh+'」';
 if(book.owner?.photo){
  const portrait=new Image();
  portrait.id='portrait';

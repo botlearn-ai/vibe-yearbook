@@ -126,6 +126,10 @@ async function verify(browser, html, mobile) {
             return img.src===src && img.naturalWidth>0;
           });
       });
+      step = '封面预告与消息总数';
+      await check(() => document.querySelector('.tally strong').textContent === fmt(s.messages) &&
+        (!book.tagline || Array.from(book.tagline).length > 18 || book.tagline.includes('\n') ||
+          $('greeting').textContent === book.tagline));
       step = '单一声音开关和正文翻页';
       const press = mobile ? selector => page.tap(selector) : click;
       await check(() => !muted && !auto && !audio && !document.querySelector('footer,#play,#wave,#next,#track,#auto,#menu,#poster,#stats,#rail button')
@@ -141,6 +145,19 @@ async function verify(browser, html, mobile) {
       await check(() => pos === 1 && $('mute').title === '静音');
       await press('#mute');
       await page.waitForFunction(() => muted && !running && !hasSignal());
+      if (await page.evaluate(() => !!firstWork)) {
+        step = '首章作品截图和原图预览';
+        await check(async () => {
+          const img = $('prop').querySelector('.frame img');
+          if (list[1].scene !== 'work' || !img || img.src !== firstWork) return false;
+          await img.decode();
+          return img.naturalWidth > 0;
+        });
+        await press('#prop .frame');
+        await check(() => modal.open && $('sheet').querySelector('img.full')?.src === firstWork);
+        await press('#close');
+        await check(() => !modal.open && pos === 1);
+      }
       await press('#prev');
       // Quiz continuation turns a page, so exercise it after the first sound check.
       await inspect();

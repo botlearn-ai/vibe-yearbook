@@ -8,6 +8,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import render
+from find_work import candidates
 
 
 class AtlasTests(unittest.TestCase):
@@ -63,12 +64,19 @@ class AtlasTests(unittest.TestCase):
                              ("死磕指数", "revise"), ("礼貌指数", "thanks"), ("陪你最久的项目", "project")):
             chapter = dict(chapters[0], section=label, items=[])
             self.assertEqual(render.atlas_scene(chapter, 1, None), scene)
-        calendar = next(c for c in chapters if c["section"] == "最长连续")
+        calendar = next(c for c in chapters if c["section"] == "连续使用 AI 最久")
         html = render.assemble(template, self.stats, dict(story, chapters=[calendar, calendar]))
         for key in render.ATLAS_PROPS:
             data = (render.ASSETS / "atlas" / (key + ".webp")).read_bytes()
             self.assertEqual(html.count(base64.b64encode(data).decode()), int(key == "calendar"))
         self.assertNotIn("scene", calendar)
+
+    def test_editorial_labels_keep_their_illustrations(self):
+        story = render.validate_story(self.raw, self.stats["year"])
+        scenes = [render.atlas_scene(c, i, None) for i, c in enumerate(render.atlas_content(story))]
+        self.assertEqual(scenes, ["launch", "talk", "project", "calendar", "clock", "thanks", "phrase", "revise"])
+        self.assertEqual(story["chapters"][5]["headline"], "谢谢")
+        self.assertEqual(story["chapters"][6]["headline"], "继续")
 
     def test_backdrops_follow_the_story(self):
         story = render.validate_story(self.raw, self.stats["year"])
@@ -119,6 +127,31 @@ class AtlasTests(unittest.TestCase):
         html = render.atlas_template("__ATLAS_PROPS__", None, {"promises", "moments"})
         art = (render.ASSETS / "atlas/board-note.webp").read_bytes()
         self.assertEqual(html.count(base64.b64encode(art).decode()), 1)
+
+    def test_work_opens_without_a_navigation_tutorial(self):
+        story = render.validate_story(self.raw, self.stats["year"])
+        first = dict(story["chapters"][0], section="今年第一个项目",
+                     quote="我希望每一页下一页按钮的位置尽可能保持一致")
+        story["chapters"] = [first]
+        self.assertEqual(render.atlas_content(story), [first])
+        self.assertEqual(render.atlas_scene(first, 0, True), "work")
+        for change in (dict(section="翻页之前"), dict(title="试试把鼠标停在「下一页」")):
+            story["chapters"] = [dict(first, **change), first]
+            with self.assertRaisesRegex(ValueError, "阅读引导"):
+                render.assemble(render.select_template(story, "atlas"), self.stats, story,
+                                first_work=Path("not-read.png"))
+
+    def test_find_work_only_lists_plausible_local_files(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for name in ("art/work.png", "art/random.png", "game.html", ".cache/game.png",
+                         "node_modules/game.png", "art/.game.png"):
+                path = root / name
+                path.parent.mkdir(exist_ok=True)
+                path.touch()
+            (root / "game.png").symlink_to(root / "art/work.png")
+            (root / "linked").symlink_to(root / ".cache", target_is_directory=True)
+            self.assertEqual(candidates([root], ["Game"]), [root / "game.html", root / "art/work.png"])
 
     def test_first_work_is_opt_in(self):
         story = render.validate_story(self.raw, self.stats["year"])

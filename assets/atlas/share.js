@@ -42,7 +42,7 @@ function printFacts(){
     ['ping','问 AI 在不在','次','checkIn'],
     ['heart','写下「谢谢」','条'],
     ['ruler','提到「间距」','条','spacing'],
-    ['pair','同天用多款 AI','天','multiToolDays']
+    ['pair','同一天用多款 AI','天','multiToolDays']
   ];
   for(const [icon,label,unit,key] of habits){
     const count=key&&publicChapters.find(c=>c.shareCounts?.[key])?.shareCounts[key];
@@ -66,12 +66,12 @@ function printFacts(){
   if(facts.length===limit)return facts;
   const metrics=[
     ['phrase','常说的话',/^[\d,]+\s*次$/,'bubble'],
-    ['calendar','连续活跃',/^[\d,]+\s*天$/,'calendar'],
+    ['calendar','连续使用 AI 最久',/^[\d,]+\s*天$/,'calendar'],
     ['night','最晚发消息',/^(?:[01]?\d|2[0-3]):[0-5]\d$/,'moon'],
     ['talk','最长的一场对话',/^[\d,]+\s*轮$/,'star'],
     ['thanks','表达感谢',/^[\d,]+\s*次$/,'heart'],
-    ['clock','最活跃的时段',/^(?:[01]?\d|2[0-3]):[0-5]\d$/,'clock'],
-    ['daily','单日最多消息',/^[\d,]+\s*条$/,'star']
+    ['clock','发消息最多的时段',/^(?:[01]?\d|2[0-3]):[0-5]\d$/,'clock'],
+    ['daily','一天最多发的消息',/^[\d,]+\s*条$/,'star']
   ];
   for(const [scene,label,pattern,icon] of metrics){
     const chapter=stats.find(c=>c.scene===scene&&pattern.test(metricValue(c)));
@@ -96,17 +96,17 @@ function printFacts(){
     streak=Math.max(streak,run);
   }
   const fallback=[
-    ['star','单日最多消息',fmt(peak)+' 条'],
+    ['star','一天最多发的消息',fmt(peak)+' 条'],
     ['calendar','有对话的月份',months.filter(Boolean).length+' 个月'],
     ['clock','记录跨度',1+(Date.parse(s.last)-Date.parse(s.first))/86400000+' 天'],
-    ['heart','周末活跃',s.days.filter((v,i)=>v&&[0,6].includes(new Date(Date.UTC(s.year,0,i+1)).getUTCDay())).length+' 天']
+    ['heart','周末用 AI',s.days.filter((v,i)=>v&&[0,6].includes(new Date(Date.UTC(s.year,0,i+1)).getUTCDay())).length+' 天']
   ];
   if(s.days.filter(x=>x===peak).length===1)
-    fallback.unshift(['calendar','最忙的一天',(day.getUTCMonth()+1)+' 月 '+day.getUTCDate()+' 日']);
+    fallback.unshift(['calendar','发消息最多的一天',(day.getUTCMonth()+1)+' 月 '+day.getUTCDate()+' 日']);
   if(months.filter(x=>x===high).length===1)
-    fallback.unshift(['clock','最活跃的月份',(months.indexOf(high)+1)+' 月']);
+    fallback.unshift(['clock','发消息最多的月份',(months.indexOf(high)+1)+' 月']);
   if(streak>=3&&!book.chapters.some(c=>c.scene==='calendar'))
-    fallback.unshift(['calendar','连续活跃',streak+' 天']);
+    fallback.unshift(['calendar','连续使用 AI 最久',streak+' 天']);
   for(const row of fallback){
     if(!facts.some(f=>f[0]===row[0]))facts.push(row);
     if(facts.length===limit)break;
