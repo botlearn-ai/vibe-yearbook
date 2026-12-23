@@ -26,6 +26,14 @@ class RenderTests(unittest.TestCase):
         self.story = dict(title="合成样本", subtitle="样本", closing="结束", scope="一天",
                           takeaway="一件事", demo=True, chapters=[self.chapter], raw="removed")
 
+    def test_brand_check_excludes_personal_text(self):
+        old = "Vibe Coding 年度总结"
+        html = render.render_html(TEMPLATE, {}, {"quote": old})
+        self.assertRegex(html, r'yearbook-build" content="[0-9a-f]{16}"')
+        for label in ('<span class="report-name">', '<title>BotLearn 2026 ', "const posterTitle='"):
+            with self.assertRaisesRegex(ValueError, "旧标题"):
+                render.render_html(TEMPLATE + label + old, {}, {})
+
     def test_defaults_and_legacy(self):
         book = render.validate_story(self.story, 2026)
         self.assertNotIn("part", book["chapters"][0])

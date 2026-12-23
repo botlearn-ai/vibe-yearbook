@@ -46,12 +46,66 @@ def _personal(row):
     return True
 
 
-def _extract(raw, created_at, sid):
+# Only unwrap a timestamp for classification. Never rewrite accepted user text.
+_CLOCK = re.compile(
+    r"^(?:\[(?:[a-z]{3}\s+)?\d{4}-\d\d-\d\d[T ]\d\d:\d\d[^\]\n]{0,32}\]"
+    r"|\d{4}-\d\d-\d\d[T ]\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:?\d\d)?\s+)\s*", re.I)
+
+
+def automation_reason(record):
+    """Inspect control fields only, including nested event metadata."""
+    for meta in (record, record.get("metadata"), record.get("meta")):
+        if not isinstance(meta, dict):
+            continue
+        for reason, keys in (
+                ("heartbeat", ("isHeartbeat", "is_heartbeat")),
+                ("scheduled", ("isCron", "is_cron", "cronJobId", "cron_job_id", "scheduleId", "schedule_id")),
+                ("injected", ("isSynthetic", "is_synthetic", "isMeta", "isAutomated", "is_automated",
+                              "isAutomation", "isCompactSummary", "isContextRestore", "isSystemPrompt"))):
+            if any(meta.get(k) not in (None, False, "", "false", "0") for k in keys):
+                return reason
+        for field in ("source", "origin", "kind", "provenance", "promptSource", "turnOrigin",
+                      "sessionKey", "session_key", "trigger"):
+            value = meta.get(field)
+            if not value:
+                continue
+            if isinstance(value, dict):
+                value = ":".join(str(value.get(k, "")) for k in ("type", "kind", "source", "provider"))
+            tokens = str(value).lower().replace("-", "_").split(":")
+            if "heartbeat" in tokens:
+                return "heartbeat"
+            if any(t in ("cron", "scheduled", "scheduler", "cron_job") for t in tokens):
+                return "scheduled"
+            if any(t in ("context_restore", "context_recovery", "system_prompt", "automation",
+                         "system", "subagent", "inter_session") for t in tokens):
+                return "injected"
+
+
+def notice_reason(text):
+    probe = _CLOCK.sub("", text.strip(), count=1)
+    if re.match(r"(?i)^(?:\[heartbeat\b|heartbeat_ok$|read heartbeat\.md(?:\s*"
+                r"(?:\(if it exists\)|if it exists\b|\(workspace context\)|[.,]?\s*$)))", probe):
+        return "heartbeat"
+    if re.match(r"(?i)^(?:\[(?:cron[:\s]|scheduled\b)|you are running in a cron\b)", probe):
+        return "scheduled"
+    if re.match(r"(?i)^(?:\[(?:system message|subagent|context (?:restore|recovery)|role prompt)\b"
+                r"|<(?P<tag>context[-_]restore|system[-_]prompt|role[-_]prompt)\b[^>]*>"
+                r"[\s\S]*</(?P=tag)>\s*$|this session is being continued from a previous conversation"
+                r" that ran out of context\.)", probe):
+        return "injected"
+
+
+def _extract(raw, created_at, sid, excluded=None):
     event = json.loads(raw)
     if not isinstance(event, dict) or event.get("type") != "message":
         return
     msg = event.get("message")
     if not isinstance(msg, dict) or msg.get("role") != "user":
+        return
+    reason = automation_reason(event) or automation_reason(msg)
+    if reason:
+        if excluded is not None:
+            excluded[reason] += 1
         return
     if any(r.get(k) for r in (event, msg) for k in ("sender", "senderId", "sender_id", "groupId",
            "isGroup", "isSynthetic", "isMeta", "internal", "isAutomated", "isHeartbeat", "isCron")):
@@ -63,16 +117,23 @@ def _extract(raw, created_at, sid):
     if isinstance(text, list):
         text = "\n".join(x["text"] for x in text if isinstance(x, dict)
                          and x.get("type") in ("text", "input_text") and isinstance(x.get("text"), str))
-    if not isinstance(text, str) or not text.strip() or re.search(
-            r"(?im)^\s*(?:\[(?:cron[:\s]|subagent|system|heartbeat|telegram|whatsapp|discord|slack|"
-            r"signal|feishu|imessage|matrix)|read heartbeat\.md|(?:sender|conversation info|forwarded "
+    if not isinstance(text, str) or not text.strip():
+        return
+    reason = notice_reason(text)
+    if reason:
+        if excluded is not None:
+            excluded[reason] += 1
+        return
+    if re.search(
+            r"(?im)^\s*(?:\[(?:system|telegram|whatsapp|discord|slack|"
+            r"signal|feishu|imessage|matrix)|(?:sender|conversation info|forwarded "
             r"message context|inbound context)\s*\(untrusted metadata\))", text):
         return
     return {"ts": _when(event.get("timestamp") or msg.get("timestamp") or created_at),
             "runtime": "OpenClaw", "session": sid, "project": "", "text": text.strip()}
 
 
-def read_db(path):
+def read_db(path, excluded=None):
     """Yield readable personal events. Report partial coverage after the valid rows."""
     p = Path(path)
     if p.is_symlink() or not p.is_file():
@@ -112,7 +173,7 @@ def read_db(path):
                         partial = True
                         continue
                 try:
-                    event = _extract(raw, created, sid)
+                    event = _extract(raw, created, sid, excluded)
                 except (TypeError, ValueError, RecursionError, OverflowError, OSError):
                     partial = True
                     continue
