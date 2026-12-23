@@ -56,9 +56,46 @@ jobs:
           path: ${{ runner.temp }}/layout/*.png
           retention-days: 7
 
+  windows-layout:
+    if: inputs.rollback == ''
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: 用 Windows Chrome 检查正文缩放和称号
+        shell: pwsh
+        run: |
+          python -m pip install playwright==1.66.1
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $profileDir = Join-Path $env:RUNNER_TEMP "atlas-chrome"
+          $portFile = Join-Path $profileDir "DevToolsActivePort"
+          $browser = Start-Process "$env:ProgramFiles\Google\Chrome\Application\chrome.exe" -PassThru -ArgumentList @(
+            '--headless','--disable-background-networking','--no-first-run',
+            "--user-data-dir=$profileDir",'--remote-debugging-port=0','about:blank')
+          try {
+            for ($i=0; $i -lt 60 -and !(Test-Path $portFile); $i++) { Start-Sleep -Milliseconds 500 }
+            $port = Get-Content $portFile -First 1
+            python tools/check_layout.py "http://127.0.0.1:$port" "$env:RUNNER_TEMP/layout"
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          } finally {
+            if (!$browser.HasExited) { $browser.Kill($true) }
+          }
+      - name: 保存 Windows 公开样例截图
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: atlas-windows
+          path: ${{ runner.temp }}/layout/*.png
+          retention-days: 7
+
   publish:
-    needs: check
-    if: github.repository == 'botlearn-ai/vibe-yearbook' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: [check, windows-layout]
+    if: >-
+      always() && !cancelled() && needs.check.result == 'success' &&
+      (inputs.rollback != '' || needs.windows-layout.result == 'success') &&
+      github.repository == 'botlearn-ai/vibe-yearbook' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     concurrency:

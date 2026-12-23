@@ -301,3 +301,11 @@ class AtlasLayoutTests(unittest.TestCase):
                 bad[key] = []
             with self.assertRaisesRegex(ValueError, f"第 2 章.*{key}"):
                 render.validate_story(dict(raw, chapters=[raw["chapters"][0], bad]), 2026)
+
+    def test_copy_budget(self):
+        def issues(body, quote):
+            return list(render.atlas_copy_issues([dict(body="字"*body, quote="句"*quote)]))
+        self.assertFalse(issues(70, 15))
+        self.assertFalse(issues(53, 32))
+        for size in [(70, 16), (71, 0), (10, 33)]:
+            self.assertIn("第 1 章", issues(*size)[0])

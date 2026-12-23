@@ -42,8 +42,30 @@ function atlasControls(t,start,end){
   const secondary=end?'再看一次':t.quiz?'猜一猜':t.items?.length>1?'展开详情':'';
   $('go').textContent=secondary;
   $('go').hidden=!secondary;
+  fitAtlasCopy();
+}
+// Measure after the controls have their final height. Reset before each pass so
+// changing chapters, zoom or orientation can also restore the full type size.
+function fitAtlasCopy(){
+  const copy=$('copy');
+  const nodes=[copy.querySelector('.label'),$('metric'),$('title'),$('body'),$('pull')];
+  for(const node of nodes)node.style.removeProperty('font-size');
+  if(!pos||pos===last||!copy.clientHeight)return;
+  const fits=()=>copy.scrollHeight<=copy.clientHeight && copy.scrollWidth<=copy.clientWidth;
+  if(fits())return;
+  const sizes=nodes.map(node=>parseFloat(getComputedStyle(node).fontSize));
+  const apply=scale=>nodes.forEach((node,i)=>node.style.fontSize=sizes[i]*scale+'px');
+  let lo=0,hi=1;
+  for(let i=0;i<9;i++){
+    const mid=(lo+hi)/2;
+    apply(mid);
+    if(fits())lo=mid;else hi=mid;
+  }
+  apply(lo);
 }
 function bindAtlasControls(){
+  new ResizeObserver(fitAtlasCopy).observe($('copy'));
+  document.fonts.ready.then(fitAtlasCopy);
   portraitResult.addEventListener('change',updateSaveLabel);
   const rail=$('rail');
   rail.setAttribute('aria-valuemax',last);
@@ -149,7 +171,7 @@ function atlasPage(t,n){
   course.hidden=n!==last;
   if(n===last)course.href=courseHome;
   else course.removeAttribute('href');
-  $('copy').scrollTop=0;
+  if(!n||n===last)fitAtlasCopy();
   $('intro').hidden=!!n;
   $('sample').hidden=!book.demo;
   if(!n){
