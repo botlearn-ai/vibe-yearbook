@@ -350,7 +350,14 @@ def render_html(template, stats, story):
                 "样式必须使用内联资源")
     line, col = check.head
     pos = sum(len(row) + 1 for row in template.split("\n", line - 1)[:-1]) + col
-    template = template[:pos] + CSP + template[pos:]
+    # Inspect template branding before inserting personal text, which may quote old names.
+    require(not re.search(r"""(?i)(?:class=["']report-name["'][^>]*>|<title[^>]*>|<h1[^>]*>|"""
+                          r"""(?:posterTitle|document\.title)\s*=\s*['"])[^<'"\n]{0,80}Vibe Coding 年度总结""",
+                          template), "模板仍使用旧标题，请更新为 AI 年度回忆录")
+    manifest = Path(__file__).resolve().parents[1] / "SHA256SUMS"
+    version = hashlib.sha256(manifest.read_bytes()).hexdigest()[:16] if manifest.is_file() else "unversioned"
+    build = f'<meta name="yearbook-build" content="{version}">'
+    template = template[:pos] + CSP + build + template[pos:]
     data = json.dumps([stats, story], ensure_ascii=True, allow_nan=False, separators=(",", ":"))
     data = data.replace("<", r"\u003c").replace(">", r"\u003e").replace("&", r"\u0026")
     if "__ATLAS_RESULT_ID__" in template:

@@ -161,6 +161,49 @@ class CollectTests(unittest.TestCase):
             self.assertEqual(stats["cache"]["reads"], 1)
             self.assertEqual(stats["sources"][0]["excluded"]["after_cutoff"], 1)
 
+    def test_openclaw_control_messages_and_human_requests(self):
+        keep = ["请解释 HEARTBEAT.md 的用途", "Read HEARTBEAT.md and improve the docs",
+                "帮我设置每天凌晨三点写梦境日记", "请分析这段日志：\nRead HEARTBEAT.md if it exists",
+                "[2025-02-01 03:00] 请帮我检查 cron", "我是你的角色提示词编辑助手"]
+        samples = [(body, {}) for body in keep] + [
+            ("[Sat 2025-02-01 03:00 GMT+8] Read HEARTBEAT.md if it exists", {}),
+            ("2025-02-01T03:00:00Z HEARTBEAT_OK", {}),
+            ("ping", {"metadata": {"is_heartbeat": True}}),
+            ("[2025-02-01 03:00] [cron:abc] nightly task", {}),
+            ("daily", {"meta": {"trigger": "scheduled"}}),
+            ("restore", {"metadata": {"source": {"kind": "context_restore"}}}),
+            ("<role_prompt>injected</role_prompt>", {})]
+        messages = [dict(type="message", timestamp=STAMP,
+                         message=dict(role="user", content=[dict(type="text", text=body)], **fields))
+                    for body, fields in samples]
+        self.write("history.jsonl", *messages)
+        with closing(sqlite3.connect(self.root / "history.sqlite")) as db:
+            db.execute("CREATE TABLE session_windows(session_id,session_key)")
+            db.execute("INSERT INTO session_windows VALUES ('s','agent:main:main')")
+            db.execute("CREATE TABLE transcript_events(session_id,event_json,created_at)")
+            db.executemany("INSERT INTO transcript_events VALUES ('s',?,?)",
+                           [(json.dumps(m), STAMP) for m in messages])
+            db.commit()
+        for filename in ("history.jsonl", "history.jsonl", "history.sqlite"):
+            rows, _, stats = self.collect("openclaw=" + filename)
+            self.assertEqual([r["text"] for r in rows], keep)
+            self.assertEqual(stats["sources"][0]["excluded"],
+                             {"heartbeat": 3, "scheduled": 2, "injected": 2})
+
+    def test_repetition_warns_without_changing_activity(self):
+        self.write("daily.jsonl", *(dict(msg("继续"), timestamp=f"2025-02-{day:02}T03:00:00+08:00")
+                                   for day in (1, 2, 4, 5, 6, 7)),
+                   dict(msg("[cron:job] daily"), timestamp="2025-02-03T03:00:00+08:00"))
+        rows, _, stats = self.collect("openclaw=daily.jsonl")
+        self.assertEqual(len(rows), 6)
+        self.assertEqual(stats["review_repeated_messages"], {})
+        self.write("regular.jsonl", *(dict(msg("继续"), timestamp=f"2025-02-{day:02}T03:00:00+08:00")
+                                     for day in range(1, 6)))
+        rows, _, stats = self.collect("openclaw=regular.jsonl")
+        self.assertEqual(len(rows), 5)
+        self.assertEqual(stats["review_repeated_messages"], {"regular": 5})
+        self.assertNotIn("继续", json.dumps(stats, ensure_ascii=False))
+
     def test_openclaw_registry_blocks_previously_cached_session(self):
         self.write("sessions/s.jsonl", msg("human"))
         self.assertEqual(len(self.collect("openclaw=sessions")[0]), 1)

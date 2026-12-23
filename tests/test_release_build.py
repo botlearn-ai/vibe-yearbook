@@ -53,6 +53,9 @@ class ReleaseBuildTests(unittest.TestCase):
             self.assertTrue(link.startswith(prefix), link)
             self.assertTrue((self.out / link[len(prefix):]).is_file(), link)
         with ZipFile(archive) as z:
+            version = sha256(z.read("vibe-yearbook/SHA256SUMS")).hexdigest()[:16]
+            self.assertIn(version, skill)
+            self.assertIn(version.encode(), z.read("vibe-yearbook/SKILL.md"))
             self.assertIsNone(z.testzip())
             self.assertTrue(all(n.startswith("vibe-yearbook/") for n in z.namelist()))
             self.assertIn(prefix.encode(), z.read("vibe-yearbook/SKILL.md"))
@@ -65,6 +68,7 @@ class ReleaseBuildTests(unittest.TestCase):
         self.assertEqual(stats["year"], 2026)
         self.assertIn("2026", story["title"])
         self.assertIn("2026", story["scope"])
+        self.assertIn(f'yearbook-build" content="{version}"', html)
         self.assertIn("保存分享海报", html)
         self.assertNotIn("生成长图", html)
         self.assertIn("connect-src 'none'", html)

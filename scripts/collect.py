@@ -12,6 +12,7 @@ import sqlite3
 import sys
 from contextlib import closing
 from pathlib import Path
+from clawdb import automation_reason, notice_reason, read_db
 from history_cache import HistoryCache, private_directory, signature, source_id
 
 ALIASES = {"cc": "Claude Code", "claude": "Claude Code", "claudecode": "Claude Code",
@@ -218,6 +219,11 @@ def records(path, runtime, stats, blocked, projects):
         typ = r.get("type")
         session = first(r, ids) or session
         project = r.get("cwd") or r.get("project") or project
+        if runtime == "OpenClaw":
+            reason = automation_reason(r)
+            if reason:
+                stats["excluded"][reason] += 1
+                return
         if automated(r):
             stats["excluded"]["machine_or_delegated"] += 1
             return
@@ -233,9 +239,11 @@ def records(path, runtime, stats, blocked, projects):
         msg = obj(r.get("message")) or r
         if typ in ("event_msg", "response_item"):
             msg = obj(r.get("payload"))
-        if msg is not r and automated(msg):
-            stats["excluded"]["machine_or_delegated"] += 1
-            return
+        if msg is not r:
+            reason = automation_reason(msg) if runtime == "OpenClaw" else None
+            if reason or automated(msg):
+                stats["excluded"][reason or "machine_or_delegated"] += 1
+                return
         when = first(r, times) or first(msg, times)
         role = msg.get("role") or obj(msg.get("author")).get("role") or r.get("role")
         if role and str(role).lower() not in ("user", "human"):
@@ -267,7 +275,7 @@ def records(path, runtime, stats, blocked, projects):
                 if not isinstance(item, dict) or not item.get("sessionId"):
                     continue
                 meta = dict(item, sessionKey=key)
-                if automated(meta) or external(meta):
+                if automation_reason(meta) or automated(meta) or external(meta):
                     blocked.add(str(item["sessionId"]))
             continue
         typ = r.get("type")
@@ -275,7 +283,8 @@ def records(path, runtime, stats, blocked, projects):
             meta = obj(r.get("payload")) or r
             sid = meta.get("id") or first(meta, ids) or sid
             project = meta.get("cwd") or project
-            if automated(meta) or automated(r) or (runtime == "OpenClaw" and external(meta)):
+            if automated(meta) or automated(r) or (
+                    runtime == "OpenClaw" and (external(meta) or automation_reason(meta) or automation_reason(r))):
                 blocked.add(str(sid))
                 stats["excluded"]["machine_session"] += 1
                 return
@@ -335,7 +344,7 @@ def defaults():
 REQUEST = re.compile(r"(?m)^## My request(?: for [^\n:]+)?:[ \t]*\n?")
 
 
-def clean(row, label):
+def _clean(row, label):
     body = text(row.get("text")).strip()
     marks = list(REQUEST.finditer(body))
     if marks and (body.startswith(("# ", "<in-app-browser-context", "<")) or marks[0].start() > 0):
@@ -345,12 +354,23 @@ def clean(row, label):
         body = openclaw_filter(body)
     body = re.sub(r"(?s)<(paseo-system|chat-history-summary|system-reminder)\b[^>]*>.*?</\1>", "", body)
     body = re.sub(r"\[Image #\d+\]", "", body).strip()
+    if label == "OpenClaw":
+        reason = notice_reason(body)
+        if reason:
+            return "", reason
     # A whole message wrapped in one tag block is an app or agent notice, not typing.
     if re.fullmatch(r"(?s)<([a-z][\w-]*)\b[^>]*>.*</\1>\s*", body):
-        return ""
-    if MACHINE.search(body) or "<agent-response>" in body:
-        return ""
-    return body
+        return "", "empty_or_injected"
+    machine = MACHINE.search(body)
+    if label == "OpenClaw" and machine and machine.group().lower() == "read heartbeat.md":
+        machine = None  # Specific poll syntax checked above. Keep questions about the file.
+    if machine or "<agent-response>" in body:
+        return "", "empty_or_injected"
+    return body, "empty_or_injected" if not body else None
+
+
+def clean(row, label):
+    return _clean(row, label)[0]
 
 
 def _source_files(path, runtime, auto, stats):
@@ -376,8 +396,7 @@ def _read_file(file, runtime, stats, blocked, projects):
         yield from read_file(runtime, file, stats)
     elif file.suffix.lower() in SQL:
         if runtime == "OpenClaw":
-            from clawdb import read_db
-            yield from read_db(file)
+            yield from read_db(file, stats["excluded"])
         elif runtime == "Codex":
             yield from codex_db(file, blocked, projects, stats)
         else:
@@ -407,9 +426,9 @@ def _file_rows(file, runtime, year, zone, cutoff, blocked, projects, cache, tota
     rows = []
     try:
         for row in _read_file(file, runtime, stats, blocked, projects):
-            body = clean(row, runtime)
-            if not body:
-                excluded["empty_or_injected"] += 1
+            body, reason = _clean(row, runtime)
+            if reason:
+                excluded[reason] += 1
                 continue
             try:
                 moment = stamp(row.get("ts"), zone)
@@ -532,22 +551,33 @@ def gather(args, zone, sources, origins=None):
     stats_list = [stats for _, stats, _ in parts]
     result = [row for _, _, batch in parts for row in batch]
     events, seen = [], {}
+    # Only report aggregate hints. Repetition alone is never proof of automation.
+    repeats = {}
     for moment, rt, sid, body, project, stat, file, line, legacy in sorted(result, key=lambda e:e[0]):
         uid = hashlib.sha256((rt + "\0" + sid).encode()).hexdigest()[:24]
         key = (uid, body)
-        if key in seen:
-            old, previous = seen[key]
+        last_seen = seen.get(key)
+        if last_seen:
+            old, previous = last_seen
             if (moment-old).total_seconds() <= (2 if file != previous else 0.5):
                 stat["excluded"]["duplicate"] += 1
                 continue
         seen[key] = (moment, file)
+        if last_seen:
+            gap = (moment - last_seen[0]).total_seconds()
+            count, interval, regular = repeats.get(key, (1, gap, gap >= 60))
+            repeats[key] = (count + 1, interval, regular and abs(gap - interval) <= 5)
         name = re.split(r"[/\\]", str(project).rstrip("/\\"))[-1]
         events.append(dict(ts=moment.isoformat(), runtime=rt, session=uid,
                            device=args.device, project=name, text=body))
         if origins is not None:
             origins.append({"path": legacy or file, "line": line})
         stat["accepted"] += 1
-    coverage = dict(jobs=jobs, cache=dict(totals, enabled=bool(root)),
+    review = collections.Counter()
+    for count, _, regular in repeats.values():
+        if count >= 10 or (regular and count >= 4):
+            review["regular" if regular else "frequent"] += count
+    coverage = dict(review_repeated_messages=review, jobs=jobs, cache=dict(totals, enabled=bool(root)),
                     year=args.year, cutoff=cutoff.astimezone(zone).isoformat(), tz=args.tz, device=args.device, events=len(events),
                     sessions=len({e["session"] for e in events}),
                     by_runtime=collections.Counter(e["runtime"] for e in events), sources=stats_list,

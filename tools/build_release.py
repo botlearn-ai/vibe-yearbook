@@ -47,6 +47,8 @@ def inputs(root, revision):
     skill = read_input(root, "SKILL.md").decode()
     if BASE + ZIP not in skill or "## 从 URL 开始\n" not in skill:
         raise ValueError("Missing download link or instructions")
+    version = sha256(files["SHA256SUMS"]).hexdigest()[:16]
+    skill = skill.replace("## 从 URL 开始\n", f"## 从 URL 开始\n\n工具包版本 `{version}`。\n", 1)
     files["SKILL.md"] = skill.replace(BASE, f"{BASE}releases/{revision}/").encode()
     return files
 

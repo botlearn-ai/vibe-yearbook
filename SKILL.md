@@ -11,7 +11,9 @@ description: Make an evidence-backed Vibe Coding year in review from authorized,
 
 ## 从 URL 开始
 
-已在本地就用当前 Skill 目录。若只拿到了这个链接，下载 [完整工具包](https://dl.botlearn.com.cn/yearbook/vibe-yearbook.zip)。在新临时目录检查归档路径和文件类型，安全解压后按根目录 `SHA256SUMS` 核对脚本与模板，再检查要运行的脚本。只在本次任务使用，不要求安装插件或改全局设置。主流程只需 Python 3.9+ 标准库。浏览器自动验收另用本机已有的 Node 和 Playwright，可跳过这个工具改为手动验收。先确认解释器版本，默认版本偏旧时优先找已安装的新版本。
+用户从官方 URL 发起时，读取本次入口标明的工具包版本，与本地 `SHA256SUMS` 文件的 SHA-256 前 16 位十六进制字符比较。版本一致且清单校验通过才复用。版本缺失、不符或校验失败时，按本次入口指定的下载链接和校验值重新取包，不覆盖旧目录。用户指定本地包、固定版本或离线使用时尊重指定范围，不主动联网。无法访问入口但有可校验的本地包时，可离线生成并说明未确认最新版本。成品 HTML 的 `yearbook-build` 元数据应与本次清单版本一致。
+
+需要下载时使用 [完整工具包](https://dl.botlearn.com.cn/yearbook/vibe-yearbook.zip)。在新临时目录检查归档路径和文件类型，安全解压后按根目录 `SHA256SUMS` 核对脚本与模板，再检查要运行的脚本。只在本次任务使用，不要求安装插件或改全局设置。主流程只需 Python 3.9+ 标准库。浏览器自动验收另用本机已有的 Node 和 Playwright，可跳过这个工具改为手动验收。先确认解释器版本，默认版本偏旧时优先找已安装的新版本。
 
 没有下载或执行能力也可按本文完成。用宿主提供的历史检索、用户导出或已授权对话，依下面的取证和编辑标准，直接写内嵌 CSS、JS 和图形的 HTML。没有文件工具就提供可下载附件，最后才用完整 HTML 代码。不要假装读过不可访问的会话。
 
@@ -45,7 +47,7 @@ python3 scripts/prepare.py --year YYYY --tz=+08:00 --work WORK --inputs WORK/A/e
 python3 scripts/brief.py --analysis WORK/analysis --out WORK/excerpts.jsonl WORK/A/events.jsonl WORK/B/events.jsonl
 ```
 
-- 看各机 `coverage.json`、`analysis/stats.json`、`leads.md`、`persona.json` 和私有 `excerpts.jsonl`。核对来源、日期缺口、自动消息和分项合计。`partial` 为真只是警告，结果已生成，不要重跑。按 `coverage.json` 把权限被拒、目录不存在和排除的归档写进 scope，不重试提权，也不写成「全部读完」。准备命令失败时不能沿用上一次统计。重跑用同一私有工作目录，单独运行 collect 时换新输出目录并复用同一缓存。只在用户许可的本地保存私有数据，禁用缓存用 prepare 的 `--no-cache`，单独采集则省略 `--cache`。
+- 看各机 `coverage.json`、`analysis/stats.json`、`leads.md`、`persona.json` 和私有 `excerpts.jsonl`。核对来源、日期缺口、自动消息和分项合计。查看 `sources[].excluded` 中的心跳、定时和注入记录。若 `review_repeated_messages` 非空，核查同一助手会话中规律或大量重复的原文。这些条数仍计入统计，不能仅凭频率删除。不能确认时在范围说明中注明疑点。`partial` 为真只是警告，结果已生成，不要重跑。按 `coverage.json` 把权限被拒、目录不存在和排除的归档写进 scope，不重试提权，也不写成「全部读完」。准备命令失败时不能沿用上一次统计。重跑用同一私有工作目录，单独运行 collect 时换新输出目录并复用同一缓存。只在用户许可的本地保存私有数据，禁用缓存用 prepare 的 `--no-cache`，单独采集则省略 `--cache`。
 - 先读最多 48 条代表性线索。它们只帮你找入口，不能代表全部项目、成果或分母。摘录的 `folder` 是该条记录的项目目录名，用它对照 `projects.json` 里的 P 编号，不必再写脚本从 `events.jsonl` 反推。标为「疑含敏感信息」的条目只在主线需要时回原处核对。结合 `projects.json` 做全年核对。用同一条 brief 命令和相同文件顺序，加多个 `--pick S0001 --pick F2:L9`，换新 `--out`，成批回查同一会话及反例。默认每条截取 120 字，长句按需加 `--chars 500`。本机定位可加 `--origins` 获取原始路径和行号，读之前确认仍在授权范围且内容相符。只对所选记录回看上下文、工具回执、必要的后续与反例。
 - 按项目或问题并行做独立核查，共用同一索引和口径。能调度子 Agent 且可在授权范围内使用时，只给必要的脱敏材料，汇总为「结论、来源、结果、反例」。无法并行就一批读齐再分组。全年统计、可归项目、回看原文的覆盖分别报告。详见 [加速与重跑](https://dl.botlearn.com.cn/yearbook/references/speed.md) 和 [来源指南](https://dl.botlearn.com.cn/yearbook/references/sources.md)，本地同名文件在 `references/`。
 
