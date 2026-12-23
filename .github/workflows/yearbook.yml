@@ -29,6 +29,32 @@ jobs:
         run: |
           python3 -m unittest discover -s tests -q
           python3 tools/build_release.py --revision "$GITHUB_SHA" --out "$RUNNER_TEMP/release"
+      - name: 检查桌面和手机年报排版
+        if: inputs.rollback == ''
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y fonts-noto-cjk
+          python3 -m venv "$RUNNER_TEMP/layout-env"
+          source "$RUNNER_TEMP/layout-env/bin/activate"
+          python -m pip install playwright==1.66.1
+          profile=$(mktemp -d)
+          google-chrome --headless --disable-background-networking --no-first-run \
+            --user-data-dir="$profile" --remote-debugging-port=0 about:blank &
+          pid=$!
+          trap 'kill "$pid" || true' EXIT
+          for attempt in {1..60}; do
+            if [[ -s "$profile/DevToolsActivePort" ]]; then break; fi
+            sleep 0.5
+          done
+          port=$(head -1 "$profile/DevToolsActivePort")
+          python tools/check_layout.py "http://127.0.0.1:$port" "$RUNNER_TEMP/layout"
+      - name: 保存公开样例截图供评审
+        if: always() && inputs.rollback == ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: atlas-layout
+          path: ${{ runner.temp }}/layout/*.png
+          retention-days: 7
 
   publish:
     needs: check

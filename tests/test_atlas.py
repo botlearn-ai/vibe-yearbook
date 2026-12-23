@@ -261,3 +261,43 @@ class AtlasTests(unittest.TestCase):
     def test_private_key_like_text(self):
         with self.assertRaises(ValueError):
             render.validate_story(dict(self.raw, subtitle="AIza" + "x" * 35), self.stats["year"])
+
+class AtlasLayoutTests(unittest.TestCase):
+    def test_epithet_headings_preserve_prose(self):
+        name = "边界巡查员"
+        page = dict(art="epithet", section="年度称号", title="你总要再看一眼画面外面", body="继续追问")
+        for title, headline, expected in [
+            (page["title"], None, name), (page["title"], name, name),
+            (page["title"], page["title"], name), ("我是"+name, name, None),
+            (name, None, None), (page["title"], "再看一眼", "再看一眼"),
+        ]:
+            source = dict(page, title=title)
+            if headline:
+                source["headline"] = headline
+            story = dict(epithet=dict(zh=name), chapters=[source])
+            result, = render.atlas_content(story)
+            self.assertEqual(result.get("headline"), expected)
+            self.assertEqual(result["title"], title)
+            self.assertEqual(source.get("headline"), headline)
+            self.assertEqual(render.atlas_content(dict(story, chapters=[result])), [result])
+
+    def test_page_specific_guidance(self):
+        page = dict(art="agents", items=[{}, {}], title="对比", body="助手")
+        self.assertEqual(list(render.atlas_warnings([page])), [])
+        pages = [dict(page, art="custom"), dict(page, art="growth", title="长"*24),
+                 dict(page, art="epithet", headline="称号")]
+        notes = list(render.atlas_warnings(pages))
+        for message in ("第 1 章 art", "第 2 章文字", "第 2 章 growth", "第 3 章称号"):
+            self.assertTrue(any(message in line for line in notes))
+
+    def test_invalid_page_identifies_chapter_and_field(self):
+        raw = json.loads((render.ASSETS.parent / "examples/persona-story.json").read_text())
+        page = raw["chapters"][1]
+        for key in ("title", "body", "evidence", "growth", "quiz", "promises", "persona"):
+            bad = page.copy()
+            if key in bad:
+                del bad[key]
+            else:
+                bad[key] = []
+            with self.assertRaisesRegex(ValueError, f"第 2 章.*{key}"):
+                render.validate_story(dict(raw, chapters=[raw["chapters"][0], bad]), 2026)

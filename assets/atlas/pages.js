@@ -184,7 +184,8 @@ function atlasPage(t,n){
   metric.style.setProperty('--letters',Math.min(8,Array.from(headline).length)||1);
   // The closing summary reads as a list of facts: lift its figures and quoted words out of the paragraph.
   if(kind==='epithet'&&t.title.includes(book.epithet.zh)){
-    const [lead,rest]=t.title.split(book.epithet.zh);
+    const start=t.title.indexOf(book.epithet.zh);
+    const lead=t.title.slice(0,start),rest=t.title.slice(start+book.epithet.zh.length);
     $('title').replaceChildren(lead,element('strong','name',book.epithet.zh),rest);
   }
   if(kind==='epithet')closingSummary(t.body);

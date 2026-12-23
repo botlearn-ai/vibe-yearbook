@@ -50,6 +50,11 @@ function inspectSlides() {
         return [i, '章节大字'];
       if (t.headline && t.quote === t.headline && (!$('pull').hidden || document.querySelector('.speech')))
         return [i, '原话重复展示'];
+      if (t.scene === 'epithet' && t.headline) {
+        const style = getComputedStyle($('metric'));
+        if (parseFloat(style.webkitTextStrokeWidth) || style.filter !== 'none' ||
+            style.color !== 'rgb(255, 222, 118)') return [i, '称号大字颜色或重影'];
+      }
       if (t.scene === 'epithet' && !document.querySelector('.slate')?.textContent.includes(book.epithet.zh))
         return [i, '场记板称号'];
       const rows = {growth:['.pair', t.growth], promises:['.plan', t.promises], agents:['.share-line', t.items]}[t.scene];
