@@ -170,8 +170,10 @@ def validate_story(story, year):
     chapters = story["chapters"]
     require(isinstance(chapters, list) and 0 < len(chapters) <= 60, "需要 1 至 60 章故事")
     result["chapters"] = []
-    for c in chapters:
-        require(isinstance(c, dict), "章节应为 JSON 对象")
+    for number, c in enumerate(chapters, 1):
+        require(isinstance(c, dict), f"第 {number} 章应为 JSON 对象")
+        for key in ("title", "body", "evidence"):
+            require(key in c, f"第 {number} 章缺少 {key}，请补齐后重新校验")
         p = {"title": field(c, "title", 54), "body": field(c, "body", 240),
              "quote": field(c, "quote", 80, True), "note": field(c, "note", 240, True),
              "section": field(c, "section", 64, True), "art": field(c, "art", 64, True)}
@@ -216,13 +218,13 @@ def validate_story(story, year):
                 p["items"].append(one)
         if "persona" in c or p["art"] == "persona":
             card = c.get("persona")
-            require(isinstance(card, dict) and p["art"] == "persona", "persona 需配合 art=persona")
+            require(isinstance(card, dict) and p["art"] == "persona", f"第 {number} 章 persona 需配合 art=persona")
             code = field(card, "code", 4)
             require(re.fullmatch(r"[BJ-][TC-][FO-][DE-]", code), "人格代码应为四位，如 BCFD，未判定的轴写 -")
             p["persona"] = {"code": code, "name": field(card, "name", 16), "line": field(card, "line", 60)}
         if "quiz" in c or p["art"] == "quiz":
             quiz = c.get("quiz")
-            require(isinstance(quiz, dict) and p["art"] == "quiz", "quiz 需配合 art=quiz")
+            require(isinstance(quiz, dict) and p["art"] == "quiz", f"第 {number} 章 quiz 需配合 art=quiz")
             options, answer = quiz["options"], quiz["answer"]
             require(isinstance(options, list) and 2 <= len(options) <= 4 and
                     type(answer) is int and 0 <= answer < len(options), "小测需要 2 至 4 个选项和有效答案序号")
@@ -246,7 +248,7 @@ def validate_story(story, year):
         dates = {e["date"] for e in p["evidence"]}
         for key, check, art in (("growth", validate_growth, "growth"), ("promises", validate_promises, "promises")):
             if key in c or p["art"] == art:
-                require(p["art"] == art and key in c, f"{key} 需配合 art={art}")
+                require(p["art"] == art and key in c, f"第 {number} 章 {key} 需配合 art={art}")
                 p[key] = check(c[key], year, dates)
         result["chapters"].append(p)
     return result
@@ -399,7 +401,7 @@ ATLAS_INSTRUCTION = re.compile(
 
 
 def atlas_content(story):
-    """Reject extra tutorials without silently changing chapter numbers in the audit."""
+    """Validate Atlas chapters and normalize headings without changing the source draft."""
     content = [c for c in story["chapters"] if not c.get("persona")]
     require(content, "请至少提供一段非人格章节的年报正文")
     for n, chapter in enumerate(content, 1):
@@ -409,7 +411,32 @@ def atlas_content(story):
                           for k in ("title", "headline", "body"))
         require(not guide and not instruction,
                 f"第 {n} 章是阅读引导。删除翻页教程，更新 cases 章号，直接从用户的作品或真实经历开始。")
+        if chapter["art"] == "epithet":
+            # Keep prose intact. Older drafts put the name in either heading.
+            name = story["epithet"]["zh"]
+            page = chapter.copy()
+            if name in page["title"]:
+                if page.get("headline") in (name, page["title"]):
+                    page.pop("headline")
+            elif page.get("headline") in (None, page["title"]):
+                page["headline"] = name
+            content[n - 1] = page
     return content
+
+
+def atlas_warnings(chapters):
+    for n, page in enumerate(chapters, 1):
+        art = page["art"]
+        if art and art not in ART:
+            yield f"第 {n} 章 art 为自定义标识，将按内容选择场景，请核对插图"
+        if len(page["title"]) > 23 or len(page["body"]) > 85:
+            yield f"第 {n} 章文字较长，请缩短 title 或 body，并检查手机排版"
+        if art in ("growth", "promises", "epithet") and page.get("items"):
+            yield f"第 {n} 章 {art} 不展示 items，请把必要信息移到该页专用字段或正文"
+        if art == "epithet" and page.get("headline"):
+            yield f"第 {n} 章称号页自动排版，旧稿 headline 请核对是否与称号或标题重复"
+        elif page.get("headline") and n != 1 and art not in ("stat", "records"):
+            yield f"第 {n} 章建议把 headline 合入 title，避免额外大字挤压正文"
 
 
 def atlas_scene(chapter, index, first_work):
@@ -583,6 +610,8 @@ def main():
         html = assemble(path, stats, story, a.music, a.first_work, require_work=require_work)
         if atlas:
             story = dict(story, chapters=[c for c in story["chapters"] if not c.get("persona")])
+            for warning in atlas_warnings(story["chapters"]):
+                print("提示：" + warning, file=sys.stderr)
             if a.first_work:
                 print("Atlas 首章将展示作品截图。请核对截图、标题、引语属于同一项目。", file=sys.stderr)
             elif not story["demo"]:

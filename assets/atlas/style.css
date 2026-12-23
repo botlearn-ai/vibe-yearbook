@@ -307,6 +307,7 @@ dialog::backdrop{background:#12123780;backdrop-filter:blur(6px)}
 [data-kind=epithet] :is(#mute,#prev){background:#ffffff28}
 [data-kind=epithet] #read{background:#ffde76}
 [data-kind=epithet] #body{line-height:1.6}
+[data-kind=epithet] #metric{color:#ffde76;-webkit-text-stroke:0;filter:none;text-shadow:.035em .045em 0 #0c1647;font-weight:900;letter-spacing:.01em;transform:rotate(-2deg)}
 [data-kind=epithet] #title .name{display:inline-block;margin-top:.12em;font-size:1.55em;line-height:1.1;font-weight:1000;color:#ffde76;rotate:-2deg;transform-origin:left;text-shadow:.045em .06em 0 #0c1647}
 @media (max-width:700px){[data-kind=epithet] #title .name{font-size:1.28em;margin-top:.04em}[data-kind=epithet] #body{line-height:1.5}}
 #body .paragraph-break{display:block;white-space:normal;height:.52em}
