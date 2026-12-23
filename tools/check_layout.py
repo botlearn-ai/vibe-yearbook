@@ -25,7 +25,11 @@ def fixture(name):
     stat["evidence"] = page["evidence"]
     stat["items"][0]["value"] = "9,999,999"
     raw["chapters"] = [page, dict(page, headline=name), dict(page, title="今年的我\n"+name, headline=name),
-                       stat, dict(stat, headline="AI 与我的年度计划", body="反复修改后再交付。" * 9)]
+                       stat, dict(stat, headline="AI 与我的年度计划", body="反复修改后再交付。" * 9),
+                       dict(stat, headline="改完再发", section="我给作品定下的标准",
+                            title="工具能做完，交不交仍由我决定",
+                            body="先看成片的节奏，再核对字幕，最后请同伴看一遍。" * 7,
+                            quote="把难懂的地方再讲一遍，先让第一次看到的人也能看懂。" * 3)]
     stats = render.validate_stats(sample("show-stats"))
     story = render.validate_story(raw, stats["year"])
     return render.assemble(render.select_template(story, "atlas"), stats, story)
@@ -36,6 +40,15 @@ CHECK = """() => {
   for (const id of ['copy','metric','title','body','pull']) {
     const el = document.getElementById(id);
     if (el.scrollWidth > el.clientWidth + 1) errors.push(id+' overflow');
+  }
+  const copy = document.querySelector('#copy');
+  if (copy.scrollHeight > copy.clientHeight || getComputedStyle(copy).overflowY !== 'clip')
+    errors.push('copy scroll');
+  for (const id of ['body','pull']) {
+    const el = document.getElementById(id);
+    if (getComputedStyle(el).fontWeight !== '400') errors.push(id+' weight');
+    if (!el.hidden && el.getBoundingClientRect().bottom > copy.getBoundingClientRect().bottom + 1)
+      errors.push(id+' clipped');
   }
   if (document.body.dataset.kind === 'epithet') {
     const metric = document.querySelector('#metric'), title = document.querySelector('#title');
@@ -65,9 +78,9 @@ def check(browser, out):
                 path = Path(work) / "sample.html"
                 path.write_text(fixture(name), encoding="utf-8")
                 tab.goto(path.as_uri())
-                for width, height in [(1366, 768), (390, 844), (320, 568)]:
+                for width, height in [(1536, 700), (1366, 768), (390, 844), (320, 568)]:
                     tab.set_viewport_size(dict(width=width, height=height))
-                    for index in range(1, 6 if len(name) == 5 else 4):
+                    for index in range(1, 7 if len(name) == 5 else 4):
                         tab.evaluate("i => draw(i)", index)
                         tab.evaluate("() => document.fonts.ready.then(() => true)")
                         key = f"{len(name)}-{width}-{index}"

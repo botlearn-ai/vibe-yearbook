@@ -46,6 +46,9 @@ function inspectSlides() {
       return [i, '正文横向溢出'];
     if (atlas && i) {
       const t = list[i];
+      const copy = $('copy');
+      if (copy.scrollHeight > copy.clientHeight + 1 || tooWide(copy))
+        return [i, '正文未适配可用空间'];
       if (t.headline && ($('metric').hidden || $('metric').textContent !== t.headline || tooWide($('metric'))))
         return [i, '章节大字'];
       if (t.headline && t.quote === t.headline && (!$('pull').hidden || document.querySelector('.speech')))

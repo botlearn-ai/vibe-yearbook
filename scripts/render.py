@@ -424,12 +424,22 @@ def atlas_content(story):
     return content
 
 
+def atlas_copy_issues(chapters):
+    """Limit new drafts at preflight. Keep old, approved text intact on re-render."""
+    for n, page in enumerate(chapters, 1):
+        body = len(page["body"])
+        quote = len(page.get("quote", ""))
+        if body > 70 or quote > 32 or body + quote > 85:
+            yield (f"第 {n} 章正文 {body} 字、引语 {quote} 字，请将正文压到 70 字以内、"
+                   "引语 32 字以内、合计不超过 85 字。保留一个动作和结果，细节移入 evidence。")
+
+
 def atlas_warnings(chapters):
     for n, page in enumerate(chapters, 1):
         art = page["art"]
         if art and art not in ART:
             yield f"第 {n} 章 art 为自定义标识，将按内容选择场景，请核对插图"
-        if len(page["title"]) > 23 or len(page["body"]) > 85:
+        if len(page["title"]) > 23:
             yield f"第 {n} 章文字较长，请缩短 title 或 body，并检查手机排版"
         if art in ("growth", "promises", "epithet") and page.get("items"):
             yield f"第 {n} 章 {art} 不展示 items，请把必要信息移到该页专用字段或正文"
@@ -610,7 +620,10 @@ def main():
         html = assemble(path, stats, story, a.music, a.first_work, require_work=require_work)
         if atlas:
             story = dict(story, chapters=[c for c in story["chapters"] if not c.get("persona")])
-            for warning in atlas_warnings(story["chapters"]):
+            issues = list(atlas_copy_issues(story["chapters"]))
+            if a.check and issues:
+                raise ValueError("\n".join(issues))
+            for warning in issues + list(atlas_warnings(story["chapters"])):
                 print("提示：" + warning, file=sys.stderr)
             if a.first_work:
                 print("Atlas 首章将展示作品截图。请核对截图、标题、引语属于同一项目。", file=sys.stderr)
