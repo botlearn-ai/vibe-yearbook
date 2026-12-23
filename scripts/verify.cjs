@@ -205,7 +205,7 @@ async function verify(browser, html, mobile) {
       const cta = await page.locator('#read').boundingBox();
       await check(() => {
         const link=$('course');
-        return !link.hidden && link.href==='https://course.botlearn.com.cn/' && link.target==='_blank' &&
+        return !link.hidden && link.href==='https://course.botlearn.com.cn/?utm_source=yearbook_final' && link.target==='_blank' &&
           link.relList.contains('noopener') && link.relList.contains('noreferrer');
       });
       const course = await page.locator('#course').boundingBox();
