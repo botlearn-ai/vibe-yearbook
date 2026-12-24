@@ -14,15 +14,17 @@ import sys
 import tempfile
 
 import persona
+import usage
 
 
 # Never interpolate an arbitrary input label into a shareable report or private Markdown.
 KNOWN = (
     "Claude Code", "Codex", "Gemini CLI", "OpenClaw", "Pi", "WorkBuddy", "Qoder",
-    "OpenCode", "Cursor", "Windsurf", "Kimi CLI", "Antigravity CLI", "Aider",
+    "OpenCode", "Cursor", "Windsurf", "Kimi CLI", "Kimi Code", "Antigravity CLI", "Aider",
     "GitHub Copilot", "Cline", "Roo Code", "Trae", "Continue", "Amp", "Goose",
     "Droid", "Paseo", "T3", "ChatGPT", "Claude", "Gemini", "Qwen Code", "Kiro",
 )
+KNOWN += tuple(name for name in usage.SOURCES if name not in KNOWN)
 ALIASES = {x.lower().replace(" ", ""): x for x in KNOWN}
 ALIASES.update({"cc": "Claude Code", "codexcli": "Codex", "openaicodex": "Codex",
                 "anthropicclaudecode": "Claude Code", "picodingagent": "Pi"})
@@ -425,6 +427,8 @@ def main():
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--brief", action="store_true", help="生成只含编号和统计的候选线索 brief.json")
     ap.add_argument("--aliases", type=Path, help="可选的私有 JSON 对象，项目标签直接映射到统一名称")
+    ap.add_argument("--tokscale", type=Path)
+    ap.add_argument("--usage", action="append", type=Path, default=[])
     ap.add_argument("files", type=Path, nargs="+")
     argv = sys.argv[1:]
     if "--tz" in argv:
@@ -432,6 +436,8 @@ def main():
         if i + 1 < len(argv) and re.fullmatch(r"-\d\d:?\d\d", argv[i + 1]):
             argv[i:i+2] = ["--tz=" + argv[i + 1]]
     args = ap.parse_args(argv)
+    if args.usage and args.tokscale:
+        ap.error("--tokscale 和 --usage 不能混用")
     if not 1 <= args.year <= 9999:
         ap.error("年份超出范围。")
     paths = [args.out / name for name in ("stats.json", "leads.md", "projects.json", "sessions.jsonl",
@@ -450,6 +456,10 @@ def main():
             ap.error("项目别名应直接映射非空的已知标签到统一名称。请检查 JSON、重名和链式映射。")
         events, counts, problems = load(args.files, args.year, args.tz, aliases, brief)
         data = public(events, args.year)
+        tokens = (usage.graph(args.tokscale, args.year) if args.tokscale else
+                  usage.aggregate(usage.read_files(args.usage), args.year, args.tz))
+        if tokens:
+            data["tokens"] = tokens
         private = leads(events, counts, problems, data, args.tz)
         matrix, projects, devices = project_matrix(events, args.year)
         args.out.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -463,7 +473,7 @@ def main():
             from brief import shortlist
             items = shortlist(events, projects, devices, matrix, **brief)
             write_local(paths[5], json.dumps(items, ensure_ascii=False, separators=(",", ":")))
-    except (OSError, RuntimeError):
+    except (OSError, RuntimeError, ValueError, OverflowError, KeyError, AttributeError, TypeError):
         ap.error("请检查输入文件、输出目录与读写权限。")
     if counts["bad"] or problems:
         print("部分行无效或输入不可读，详见私有 leads.md。", file=sys.stderr)

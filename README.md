@@ -45,10 +45,23 @@ Vibe Yearbook 会让 Agent 从跨设备的会话里找出**你做成了什么，
 | 来源 | 读取方式 |
 | --- | --- |
 | Claude Code（CC）、Codex、WorkBuddy、OpenClaw | 尝试识别本机常见会话文件和支持的数据库格式。 |
+| Kimi Code | 识别 `~/.kimi` 和 `~/.kimi-code` 下的会话 wire.jsonl。部分版本仅能提供用量。 |
 | Gemini CLI、Pi、OpenCode、Cursor | 尝试读取兼容的本地记录。部分版本可能缺少逐条时间或正文。 |
 | Qoder、其他助手、云端环境 | 提供带角色、时间和会话标识的 JSON 或 JSONL 导出，或使用宿主已授权的历史检索工具。 |
 
 **多台电脑**可以在每台设备上分别采集，给 `--device` 传入不同代号，再在同一次分析中传入多份 `events.jsonl`。手机远程控制同一台电脑只计一次。若只知道文件来源，不知道实际设备数，使用 `--device unknown`。详见[来源、去重规则和缺失处理](references/sources.md)。
+
+## Token 用量
+
+默认 Atlas 主题在有记录时展示已记录总量、月度趋势、助手占比和单日峰值，分享小票也会显示总量。只统计有时间和计数的调用。缺失的助手或日期不估算，未标明的后台调用可能计入。年报仍需要有效的用户消息。
+
+解析方式参考 [Tokscale 的分助手实现](https://github.com/junhoyeo/tokscale/tree/dc0f16eb745a43ad9c5115eea4d976212762d602/crates/tokscale-core/src/sessions)，本地使用 Python 标准库，不需要安装 Tokscale。Codex 优先用单次计数，累计值仅用于识别重复和计算相邻增量。Claude Code 和 Kimi 分别合计普通输入、缓存读写和输出，Gemini CLI 与 OpenClaw 优先采用调用总量。按原始记录口径含缓存，不折算账单。
+
+本地解析覆盖 24 种助手的指定格式。WorkBuddy 优先使用会话明细，同一会话缺少明细时按旧库更新时间计入汇总。Cursor 用量需要已有 JSON 或 CSV，Trae 需要已有 JSON。完整名单、来源路径和限制见[用量来源说明](references/sources.md#token-用量)。
+
+已有 Tokscale 的 `graph --output` JSON 时，可给 prepare 加 `--tokscale 路径`。此选项用导出中的每日用量代替本地用量，仍用原会话生成故事。导出的时区和估算口径沿用 Tokscale，不合并多个重叠的图表文件，不读取账户或执行同步。
+
+私有 `usage.jsonl` 只有助手、时间、去重标识、数量和可选的 WorkBuddy 会话摘要标记。合并授权导出时为每份用量文件加一次 `--usage 路径`。有请求标识时优先按标识去重，缺失时用会话、时间与数量近似匹配，跨版本或镜像记录仍可能有误差。历史文件没有记录用量时，原有年报照常生成。
 
 ## 怎样减少等待
 

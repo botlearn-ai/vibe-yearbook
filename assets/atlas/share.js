@@ -242,6 +242,7 @@ function drawPrint(facts,portrait,logo,scene){
   type('条消息',endX,792,49,180,700,'right');
   type(fmt(s.sessions)+' 场对话',startX,911,48,370,700);
   type(fmt(s.activeDays)+' 个活跃日',endX,911,48,370,700,'right');
+  if(s.tokens)type('已记录 '+fmt(s.tokens.total)+' Token',startX,955,32,endX-startX,600,'left','#696075');
   rule(971);
   c.save();
   if(topAgent){
@@ -348,6 +349,7 @@ function drawPrint(facts,portrait,logo,scene){
 }
 function printDescription(facts){
   return [s.year+' '+posterTitle,book.displayName||book.owner?.name,s.first,s.last,summary,
+    s.tokens&&("已记录 "+fmt(s.tokens.total)+" Token"),
     topAgent&&('最常用的 Agent '+topAgent.name+'，消息占比 '+topAgent.share),
     ...facts.map(([,k,v])=>k+' '+v),printLine(),book.epithet?.zh,book.epithet?.en].filter(Boolean).join('，');
 }

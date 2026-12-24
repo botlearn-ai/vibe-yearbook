@@ -10,6 +10,7 @@
 | --- | --- |
 | Claude Code / CC | `~/.claude/projects/*/*.jsonl`、`history.jsonl`，遵循 `CLAUDE_CONFIG_DIR`。优先辨认人为输入并排除工具结果、子任务和系统段。 |
 | Codex | `~/.codex/sessions`、`archived_sessions`、`history.jsonl` 和能读懂的 `thread_history*.sqlite` 等，遵循 `CODEX_HOME`。包含明确个人输入的事件和历史库。压缩或未同步内容可能缺失。 |
+| Kimi Code | `~/.kimi/sessions/*/*/wire.jsonl` 中的 TurnBegin 和 StatusUpdate，及 `~/.kimi-code/sessions/*/*/agents/*/wire.jsonl` 中明确标为 turn 的 usage.record。后一种只提取用量。 |
 | WorkBuddy | `~/.workbuddy/projects`、`~/.workbuddy-ai/projects` 下的项目会话 JSONL，支持带毫秒时间和文本数组的用户记录。 |
 | OpenClaw | `~/.openclaw/agents/*/sessions/*.jsonl` 及 `agents/*/agent/openclaw-agent.sqlite`，遵循 `OPENCLAW_STATE_DIR`。SQLite 尝试 `session_windows` 与 `transcript_events` 的已知格式。只纳入可辨认的本人对话，排除可见的外部发送人、定时任务和群组。`event_zstd` 需要支持 `compression.zstd` 的 Python 3.14+。不自动恢复冷存档。参见 [OpenClaw 存储说明](https://docs.openclaw.ai/reference/session-management-compaction/store)。 |
 | Gemini CLI / Pi | `~/.gemini/tmp/*/chats` 的兼容会话记录，`~/.pi/agent/sessions` 下的 JSONL。 |
@@ -25,6 +26,37 @@ python scripts/analyze.py --year 2025 --out work/analysis --tz=+08:00 work/A/eve
 ```
 
 只有导出、无法确认物理设备时传 `--device unknown`。第二条仅在另有设备 B 的结果且已获准合并时使用。只有一台就去掉最后一个参数。对已经通过同步映射到 A 的 B 数据，不重复统计。不要在未获准时跨机器复制私有日志。能用本地授权挂载就就地分析。无法同地去重时保留分机统计，明确合计缺口。
+
+## Token 用量
+
+默认采集仅在获准读取各助手时使用。只授权某个文件时用 `--source "标签=路径"`，可重复传入。年报仍需至少一条可用的用户消息。纯用量文件可配合已授权的会话来源一起使用。
+
+| 助手或标签 | 能统计的格式 |
+| --- | --- |
+| Claude Code、Codex、Gemini CLI、Kimi Code、OpenClaw | 见上表的本地会话。OpenClaw 支持 SQLite 和 JSONL。 |
+| WorkBuddy、CodeBuddy | projects 下的会话明细，也可显式选择 AgentReporter 成功结算的 .log 文件。不要同时导入同一次执行的扩展日志和会话。WorkBuddy 旧库 `workbuddy.db` 按会话补缺，更新时间可能与实际调用日期不同。 |
+| Qoder（含 Qoder CN） | .qoder 或 .qoder-cn 的 projects 内有计数的 JSONL。只有积分或上下文百分比时不推算。 |
+| Pi、Qwen Code、Command Code、Junie、Amp | Pi 会话、.qwen/projects/*/chats、.commandcode/projects、.junie/sessions、Amp threads 中带时间的调用计数。 |
+| OpenCode、Kilo CLI、MiMo Code | message 表的 tokens 字段，OpenCode 还支持旧 storage。 |
+| Cline、Roo Code、Kilo Code | VS Code 的 tasks/*/ui_messages.json。Cline 另支持 CLI 的 *.messages.json。 |
+| Kiro | sessions/cli 有实际计数的回合。也可选择 conversations_v2 数据库，无 CLI 目录时才自动尝试数据库。 |
+| GitHub Copilot | .copilot/session-store.db 的 assistant_usage_events 表。 |
+| Antigravity CLI | brain 下 transcript.jsonl 中有时间的 PLANNER_RESPONSE，IDE 同格式合计。 |
+| Cursor、Trae | 显式选择 `--source "cursor=usage.csv"` 或带 usageEventsDisplay 的 JSON，Trae 使用 `--source "trae=sessions.json"` 的会话数组。只选一种相同范围的导出。 |
+
+**Tokscale 导入**。已获准的 graph JSON 可覆盖额外助手。比如已有用户消息导出和用量图时执行：
+
+```sh
+python3 scripts/prepare.py --year 2026 --work WORK --inputs export/events.jsonl --tokscale export/graph.json
+```
+
+只读取每日日期和客户端的 Token 分项并核对当日总数，未知名称归为「其他助手」。按导出日期归年，不再转换时区。此模式只用一个图表文件，不与本地计数相加，不使用图表中的账号、费用、模型名或服务列表。上游导出可能包含估算值或后台任务，不能当作准确账单。图表本身应保留在私有目录。
+
+`collect.py` 同步生成私有的 `usage.jsonl`。单机 `prepare.py` 自动使用。直接运行 analyze 或合并多机导出时，只对获准且实际存在的用量文件加 `--usage work/A/usage.jsonl`，多个文件分别传参。各机采集和合并须使用同一年份及时区。不要分享调用时间或去重标识。
+
+统计以日志中的单次模型调用为单位。同一请求的重复快照取较大值。Codex 的缓存和推理不另加，缺少单次计数时只取相邻累计增量，无法确定基线的首条累计不计入。Claude Code 区分普通输入与缓存读写。Gemini CLI 和 OpenClaw 优先采用调用总量。Kimi 的会话级汇总不与单次调用相加。能识别的 OpenClaw 心跳、定时任务和 Codex 镜像不计入。缺失字段、被排除的子任务和未标记的自动调用都可能使结果与账单不同。
+
+`coverage.json` 的 `usage_records` 是各来源去重前的调用记录数，`usage_skipped` 记录部分跳过原因。没有用量数据时不显示这一页，不能解释为用量为零。
 
 ## 通用导出与部分可读的情况
 

@@ -15,7 +15,7 @@ from collect import nested_file
 
 
 SCRIPTS = Path(__file__).resolve().parent
-LOCAL = ("events.jsonl", "coverage.json", "origins.jsonl")
+LOCAL = ("events.jsonl", "usage.jsonl", "coverage.json", "origins.jsonl")
 REPORT = ("stats.json", "leads.md", "projects.json", "sessions.jsonl", "persona.json", "brief.json")
 MARKER = ".yearbook-prepare.json"
 
@@ -32,9 +32,9 @@ def checksum(path):
 
 def signature(args, files):
     # Ordered digests keep F1:L... references tied to the correct export.
-    parts = [args.year, args.tz, sys.version_info[:3], [checksum(p) for p in files],
+    parts = [args.year, args.tz, len(args.usage), bool(args.tokscale), sys.version_info[:3], [checksum(p) for p in files],
              checksum(args.aliases) if args.aliases else None,
-             checksum(SCRIPTS / "analyze.py"), checksum(SCRIPTS / "brief.py")]
+             checksum(SCRIPTS / "analyze.py"), checksum(SCRIPTS / "usage.py"), checksum(SCRIPTS / "usage_sources.py"), checksum(SCRIPTS / "brief.py")]
     if args.tz == "local":
         parts.extend([os.getenv("TZ"), time.tzname, time.timezone, time.altzone, time.daylight])
         # Be conservative with unknown local time rules or custom zone files.
@@ -81,6 +81,7 @@ def prepare(args, tmp):
     report = work / "analysis"
     meta = owned(report, REPORT)
     inputs = args.inputs
+    usage = args.usage
     info = {}
     partial = False
     if not inputs:
@@ -109,16 +110,21 @@ def prepare(args, tmp):
         partial |= any(k != "missing" or args.source is not None
                        for src in coverage["sources"] for k in src["errors"])
         inputs = [tmp / "local/events.jsonl"]
+        usage = [tmp / "local/usage.jsonl"]
 
+    if args.tokscale:
+        usage = [args.tokscale]
     collected = time.monotonic()
-    key = None if args.no_cache or partial else signature(args, inputs)
+    key = None if args.no_cache or partial else signature(args, inputs + usage)
     reuse = (key is not None and meta.get("key") == key and
              all((report / n).is_file() and meta.get(n) == checksum(report / n) for n in REPORT))
     output = report if reuse else tmp / "analysis"
     if not reuse:
         flags = ["--brief"] + (["--aliases", args.aliases] if args.aliases else [])
+        for path in usage:
+            flags.extend(["--tokscale" if args.tokscale else "--usage", path])
         partial |= run("analyze.py", args, output, [*flags, *inputs])
-        if key and signature(args, inputs) != key:
+        if key and signature(args, inputs + usage) != key:
             raise ValueError
         meta.update({name: checksum(output / name) for name in REPORT})
         meta["key"] = None if partial else key
@@ -155,9 +161,15 @@ def main():
     cli.add_argument("--jobs", type=int, choices=range(1, 5))
     cli.add_argument("--source", action="append", help="LABEL=PATH, repeat for multiple sources")
     cli.add_argument("--inputs", nargs="+", type=Path, help="Only analyze these events.jsonl exports")
+    cli.add_argument("--tokscale", type=Path, help="Use one Tokscale graph JSON instead of local usage")
+    cli.add_argument("--usage", action="append", type=Path, default=[])
     cli.add_argument("--aliases", type=Path)
     cli.add_argument("--no-cache", action="store_true")
     args = cli.parse_args()
+    if args.usage and args.tokscale:
+        cli.error("--usage 和 --tokscale 不能混用")
+    if args.usage and not args.inputs:
+        cli.error("--usage 只适用于 --inputs")
     if args.inputs and (args.source or args.device is not None):
         cli.error("--inputs 只合并指定的采集结果，不能同时指定 --source 或 --device。")
     if not 1 <= args.year <= 9999:
@@ -173,7 +185,10 @@ def main():
             args.inputs = [p.expanduser().absolute() for p in args.inputs]
         if args.aliases:
             args.aliases = args.aliases.expanduser().absolute()
-        for p in (args.inputs or []) + ([args.aliases] if args.aliases else []):
+        args.usage = [p.expanduser().absolute() for p in args.usage]
+        if args.tokscale:
+            args.tokscale = args.tokscale.expanduser().absolute()
+        for p in (args.inputs or []) + args.usage + ([args.tokscale] if args.tokscale else []) + ([args.aliases] if args.aliases else []):
             if nested_file(p) or not p.is_file() or args.work / "analysis" in p.resolve().parents:
                 raise ValueError
         if args.inputs and len({p.resolve() for p in args.inputs}) != len(args.inputs):
