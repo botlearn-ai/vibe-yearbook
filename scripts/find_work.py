@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
+import sys
 
 SKIP = {"node_modules", "vendor", "__pycache__", "venv", "coverage", "target"}
 IMAGE = {".png", ".jpg", ".jpeg", ".webp"}
@@ -52,4 +53,5 @@ def main():
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(errors="backslashreplace")  # Few Windows code pages can encode Chinese.
     main()

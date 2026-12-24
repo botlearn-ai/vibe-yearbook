@@ -74,6 +74,33 @@ def _external(path):
         raise DamagedLog("Damaged Zstandard log")
 
 
+def _complete(raw):
+    """zstandard takes a truncated file for a complete one. Walk its headers (RFC 8878, section 3.1)."""
+    def read(at, n):
+        raw.seek(at)
+        value = raw.read(n)
+        if len(value) < n:
+            raise EOFError
+        return int.from_bytes(value, "little")
+
+    size, at = raw.seek(0, os.SEEK_END), 0
+    while at < size:
+        if read(at, 4) >> 4 == 0x184D2A5:  # Skippable frame.
+            at += 8 + read(at + 4, 4)
+            continue
+        flags = read(at + 4, 1)
+        single = flags >> 5 & 1
+        at += 6 - single + (0, 1, 2, 4)[flags & 3] + (single, 2, 4, 8)[flags >> 6]
+        last = 0
+        while not last:
+            block = read(at, 3)
+            last = block & 1
+            at += 3 + (1 if block >> 1 & 3 == 1 else block >> 3)
+        at += 4 * (flags >> 2 & 1)
+    if at > size:
+        raise EOFError
+
+
 @contextmanager
 def _zstd(raw, path):
     for name in ("compression.zstd", "backports.zstd"):
@@ -93,6 +120,7 @@ def _zstd(raw, path):
     decoder = zstandard.ZstdDecompressor(max_window_size=2**27)
     with io.BufferedReader(decoder.stream_reader(raw, read_across_frames=True), 2**20) as stream:
         yield stream
+        _complete(raw)
 
 
 @contextmanager

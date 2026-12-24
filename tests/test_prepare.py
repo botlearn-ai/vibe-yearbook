@@ -130,6 +130,21 @@ class PrepareTests(unittest.TestCase):
         self.command("--source", "demo=work/analysis/stats.json", code=2)
         self.assertTrue(self.command(*self.source)["analysis_reused"])
 
+    def test_demo_on_a_code_page_without_chinese(self):
+        """Agents read a pipe. On most Windows systems it cannot carry the Chinese summaries."""
+        samples = SCRIPTS.parent / "examples"
+        for script, *args in (
+                ("prepare.py", "--year", "2025", "--tz=+08:00", "--source", f"demo={samples / 'messages.jsonl'}",
+                 "--device", "unknown", "--work", "work"),
+                ("brief.py", "--analysis", "work/analysis", "--out", "work/excerpts.jsonl", "work/local/events.jsonl"),
+                ("audit.py", "--analysis", "work/analysis", "--plan", samples / "plan.json",
+                 "--story", samples / "story.json", "--out", "work/review.md"),
+                ("render.py", "--stats", "work/analysis/stats.json", "--story", samples / "story.json", "--out", "report.html"),
+                ("persona_draft.py", "--help"), ("find_work.py", "--help")):
+            result = subprocess.run([sys.executable, "-B", SCRIPTS / script, *args], cwd=self.root,
+                                    capture_output=True, env=dict(os.environ, PYTHONIOENCODING="cp1252"))
+            self.assertEqual(result.returncode, 0, (script, result.stderr))
+
 
 if __name__ == "__main__":
     unittest.main()
