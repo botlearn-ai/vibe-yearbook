@@ -90,11 +90,28 @@ jobs:
           path: ${{ runner.temp }}/layout/*.png
           retention-days: 7
 
+  windows-tests:
+    if: inputs.rollback == ''
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: 用合成记录检查 Windows 上的采集和用量统计
+        shell: pwsh
+        run: |
+          python -m pip install zstandard==0.25.0
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -m unittest tests.test_logs tests.test_discovery tests.test_codex_usage tests.test_agent_stores `
+            tests.test_completeness tests.test_collect tests.test_usage tests.test_usage_sources tests.test_pricing tests.test_prepare
+          exit $LASTEXITCODE
+
   publish:
-    needs: [check, windows-layout]
+    needs: [check, windows-layout, windows-tests]
     if: >-
       always() && !cancelled() && needs.check.result == 'success' &&
-      (inputs.rollback != '' || needs.windows-layout.result == 'success') &&
+      (inputs.rollback != '' || (needs.windows-layout.result == 'success' && needs.windows-tests.result == 'success')) &&
       github.repository == 'botlearn-ai/vibe-yearbook' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 15

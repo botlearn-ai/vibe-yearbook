@@ -34,7 +34,7 @@ class PrepareTests(unittest.TestCase):
         cmd = [sys.executable, "-B", self.scripts / "prepare.py", "--work", "work",
                "--year", "2025", "--tz=+08:00", *args]
         result = subprocess.run(cmd, cwd=self.root, capture_output=True, env=env)
-        self.assertEqual(result.returncode, code, result.stderr.decode())
+        self.assertEqual(result.returncode, code, result.stderr.decode(errors="replace"))
         self.assertNotIn(b"private", result.stdout + result.stderr)
         if not code:
             return json.loads(result.stdout)

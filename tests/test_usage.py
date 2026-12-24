@@ -16,6 +16,7 @@ import render
 import usage
 
 TS = "2025-03-01T03:00:00Z"
+EXPORTED = "2025-03-01T03:00:00+00:00"
 
 
 def snapshot(total, last=None):
@@ -100,9 +101,10 @@ class UsageTests(unittest.TestCase):
                            [(json.dumps(r), TS, r["message"]["role"]) for r in rows])
             db.commit()
         flags = ("--source", "openclaw=oc.db")
-        self.assertEqual(self.prepare(*flags)["tokens"]["total"], 42)
+        tokens = self.prepare(*flags)["tokens"]
+        self.assertEqual((tokens["total"], tokens["automaticTokens"]), (1041, 999))
         stats = self.prepare(*flags, "--source", "openclaw=s.jsonl")
-        self.assertEqual(stats["tokens"]["total"], 42)
+        self.assertEqual(stats["tokens"], tokens)
         self.assertEqual(stats["messages"], 1)
 
     def test_cross_year_and_invalid_counts(self):
@@ -200,7 +202,7 @@ class UsageTests(unittest.TestCase):
             self.assertNotIn(name, sidecar)
 
     def test_estimates_follow_dedup_and_fallback(self):
-        row = ["Codex", TS, "a"*32, 100]
+        row = ["Codex", EXPORTED, "a"*32, 100]
         priced = row + [{"usdNano": 1_235_000_000}]
         t = usage.aggregate([row, priced, priced], 2025, timezone.utc)
         self.assertEqual(t["pricedTokens"], 100)
@@ -220,7 +222,7 @@ class UsageTests(unittest.TestCase):
         self.assertEqual((t["pricedTokens"], t["usdNano"]), (10, 1_250_000_000))
 
     def test_public_projection(self):
-        tokens = usage.aggregate([["Codex", TS, "a"*32, 12]], 2025, timezone.utc)
+        tokens = usage.aggregate([["Codex", EXPORTED, "a"*32, 12]], 2025, timezone.utc)
         self.assertEqual(usage.public(dict(tokens, extra="private"), 2025), tokens)
         for invalid in (dict(total=1), dict(peak=0), dict(agents={"private":12}), dict(peakDay="2024-03-01")):
             with self.assertRaises(ValueError):

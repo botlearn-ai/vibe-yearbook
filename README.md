@@ -53,15 +53,17 @@ Vibe Yearbook 会让 Agent 从跨设备的会话里找出**你做成了什么，
 
 ## Token 用量
 
-默认 Atlas 主题在有记录时展示已记录总量、月度趋势、助手占比和单日峰值，分享小票也会显示总量。只统计有时间和计数的调用。缺失的助手或日期不估算，未标明的后台调用可能计入。年报仍需要有效的用户消息。
+默认 Atlas 主题在有记录时展示已记录总量、月度趋势、助手占比和单日峰值，分享小票也会显示总量。总量包括子代理、定时任务等后台调用，用量页会标出它们的占比。正文仍只算本人发起的对话。只统计有时间和计数的调用，缺失的助手或日期不估算。年报仍需要有效的用户消息。
 
-解析方式参考 [Tokscale 的分助手实现](https://github.com/junhoyeo/tokscale/tree/dc0f16eb745a43ad9c5115eea4d976212762d602/crates/tokscale-core/src/sessions)，本地使用 Python 标准库，不需要安装 Tokscale。Codex 优先用单次计数，累计值仅用于识别重复和计算相邻增量。Claude Code 和 Kimi 分别合计普通输入、缓存读写和输出，Gemini CLI 与 OpenClaw 优先采用调用总量。按原始记录口径含缓存，不折算账单。
+采集后会给出一份完整度说明，列出各助手的起止日期、没有用量的月份和没能完整读取的日志。扫描全部助手且本机装有 Tokscale 时，还会自动对账。它和用量页上的计价覆盖率是两回事，后者只表示多少 Token 有单价可查。
 
-本地解析覆盖 24 种助手的指定格式。WorkBuddy 优先使用会话明细，同一会话缺少明细时按旧库更新时间计入汇总。Cursor 用量需要已有 JSON 或 CSV，Trae 需要已有 JSON。完整名单、来源路径和限制见[用量来源说明](references/sources.md#token-用量)。
+解析方式参考 [Tokscale 的分助手实现](https://github.com/junhoyeo/tokscale/tree/dc0f16eb745a43ad9c5115eea4d976212762d602/crates/tokscale-core/src/sessions)，本地使用 Python 标准库，不需要安装 Tokscale。Codex 优先用单次计数，累计值仅用于识别重复和计算相邻增量，压缩日志直接读取，分叉会话照抄的历史只算一次。Claude Code 清理掉的旧日志，用它自己的每日汇总补足。Claude Code 和 Kimi 分别合计普通输入、缓存读写和输出，Gemini CLI 与 OpenClaw 优先采用调用总量。按原始记录口径含缓存，不折算账单。
+
+本地解析覆盖 26 种助手的指定格式。WorkBuddy 优先使用会话明细，同一会话缺少明细时按旧库更新时间计入汇总。Cursor 用量需要已有 JSON 或 CSV，会自动读取本机 Tokscale 已下载的那份。Trae 需要已有 JSON。完整名单、来源路径和限制见[用量来源说明](references/sources.md#token-用量)。
 
 已有 Tokscale 的 `graph --output` JSON 时，可给 prepare 加 `--tokscale 路径`。此选项用导出中的每日用量代替本地用量，仍用原会话生成故事。导出的时区和估算口径沿用 Tokscale，不合并多个重叠的图表文件，不读取账户或执行同步。
 
-私有 `usage.jsonl` 只有助手、时间、去重标识、数量和可选的 WorkBuddy 会话摘要标记。合并授权导出时为每份用量文件加一次 `--usage 路径`。有请求标识时优先按标识去重，缺失时用会话、时间与数量近似匹配，跨版本或镜像记录仍可能有误差。历史文件没有记录用量时，原有年报照常生成。
+私有 `usage.jsonl` 只有助手、时间、去重标识、数量和少量标记，标记说明是否为子代理、自动任务或每日汇总。合并授权导出时为每份用量文件加一次 `--usage 路径`。有请求标识时优先按标识去重，缺失时用会话、时间与数量近似匹配，跨版本或镜像记录仍可能有误差。历史文件没有记录用量时，原有年报照常生成。
 
 ## 怎样减少等待
 
@@ -73,7 +75,7 @@ Vibe Yearbook 会让 Agent 从跨设备的会话里找出**你做成了什么，
 
 有两套独立的虚构样例。想直接看放映效果，用第一组。想试采集和分析全流程，用第二组。
 
-用 Python 3.9 或更高版本即可试跑，无需安装第三方包。下面的 `python3` 可换成合适的 Python 命令。读取部分 OpenClaw 压缩记录需要带 `compression.zstd` 的 Python 3.14 或更高版本。
+用 Python 3.9 或更高版本即可试跑，无需安装第三方包。下面的 `python3` 可换成合适的 Python 命令。读取 `.zst` 压缩日志还需要 Python 3.14、`zstd` 命令或 Node 22.15 以上版本中的任意一个。新版 Codex 会压缩旧日志，缺少解码器会让 Token 大幅少算，命令会给出提示。
 
 ```sh
 curl -fSLO https://dl.botlearn.com.cn/yearbook/vibe-yearbook.zip

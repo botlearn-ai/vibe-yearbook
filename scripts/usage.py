@@ -1,12 +1,13 @@
 """Local model-call counters. Only timestamps, opaque keys, counts and optional estimates leave the reader."""
 import calendar
-from collections import Counter, deque
-from datetime import datetime, timezone
+from collections import Counter
+from datetime import datetime, timedelta, timezone
 import hashlib
 import json
 import re
 
 import pricing
+from codex_usage import Rollout, split
 from usage_sources import NATIVE, calls, get, number
 
 SOURCES = ("Claude Code", "Codex", "Kimi Code", "Gemini CLI", "OpenClaw") + NATIVE
@@ -25,13 +26,12 @@ GRAPH_NAMES.update(claude="Claude Code", kimi="Kimi Code", copilot="GitHub Copil
                    gjc="Gajae Code", mcode="MiniMax Code", vibe="Mistral Vibe", traecli="Trae", workbuddyai="WorkBuddy")
 
 
-def combined(u):
-    # Codex input includes cached context; output already includes reasoning.
-    return get(u, "total_tokens") or get(u, "input_tokens") + get(u, "output_tokens")
-
-
 def digest(parts):
     return hashlib.sha256(json.dumps(parts, separators=(",", ":")).encode()).hexdigest()[:32]
+
+
+# These keep one call in several places. Use only the first of detail, middle and summary per session.
+STORES = ("WorkBuddy", "Antigravity CLI", "GitHub Copilot")
 
 
 class Meter:
@@ -39,84 +39,77 @@ class Meter:
     def __init__(self, runtime, stamp, year, zone, cutoff):
         self.runtime, self.stamp, self.year = runtime, stamp, year
         self.zone, self.cutoff = zone, cutoff
-        self.calls, self.previous, self.muted = [], {}, set()
+        self.store = "d"
+        self.rollouts, self.turns = {}, {}
         self.skips = Counter()
-        self.codex_pairs = deque(maxlen=64)
-        self.responses = set()
-        self.models = {}
+        self._calls, self._anonymous = {}, Counter()
 
-    def observe(self, row, sid, blocked=False):
+    @property
+    def calls(self):
+        """(session, exported row) for each distinct call."""
+        # The last Codex response may still wait for its confirmation.
+        for sid, rollout in self.rollouts.items():
+            self._attempt(self._codex, sid, rollout, rollout.finish())
+            self.skips["no_baseline"] += rollout.skipped
+            rollout.skipped = 0
+        result = []
+        for key, (sid, when, (amount, cost, logged), scope, tag) in self._calls.items():
+            extra = {k: v for k, v in (("usdNano", cost), ("loggedNano", logged), ("scope", scope)) if v}
+            result.append((sid, [self.runtime, when, key, amount] + [v for v in (tag, extra) if v]))
+        return result
+
+    def copied(self, sid):
+        """Whether the current Codex row repeats another thread's history."""
+        rollout = self.rollouts.get(str(sid))
+        return bool(rollout and rollout.copied)
+
+    def observe(self, row, sid, scope=None):
         if self.runtime not in SOURCES or not isinstance(row, dict):
             return
+        sid = str(sid)
+        if self.runtime == "Codex":
+            rollout = self.rollouts.get(sid) or self.rollouts.setdefault(sid, Rollout(sid))
+            rollout.scope = scope
+            self._attempt(self._codex, sid, rollout, rollout.read(row))
+        else:
+            self._attempt(self._native if self.runtime in NATIVE else self._read, row, sid, scope)
+
+    def _attempt(self, read, *args):
         try:
-            if self.runtime in NATIVE:
-                if not blocked:
-                    for ts, key, n, *details in calls(self.runtime, row, str(sid)):
-                        call = details[0] if details else row
-                        self._store(str(sid), ts, key, n, cost=pricing.estimate(self.runtime, call, n),
-                                    logged=pricing.logged_cost(self.runtime, row))
-            else:
-                self._read(row, str(sid), blocked)
+            read(*args)
         except (TypeError, AttributeError, KeyError, ValueError, OSError, OverflowError, RecursionError):
             self.skips["invalid"] += 1
 
-    def _read(self, row, sid, blocked):
+    def _codex(self, sid, rollout, found):
+        for ts, ident, u, model in found:
+            amount = split(u)[0]
+            self._store(sid, ts, ident, amount, rollout.scope, pricing.estimate("Codex", {}, amount, model, u))
+
+    def _native(self, row, sid, scope):
+        for ts, key, n, *details in calls(self.runtime, row, sid):
+            call = details[0] if details else row
+            self._store(sid, ts, key, n, scope, pricing.estimate(self.runtime, call, n),
+                        pricing.logged_cost(self.runtime, row))
+
+    def _read(self, row, sid, scope):
         rt = self.runtime
         msg = row.get("message") or row
         if not isinstance(msg, dict):
             return
         role = msg.get("role") or row.get("type")
-        if rt == "OpenClaw" and role == "user":
-            (self.muted.add if blocked else self.muted.discard)(sid)
-        if blocked or sid in self.muted:
-            return
+        if rt == "OpenClaw":
+            # Replies belong to whatever opened the turn, e.g. a heartbeat.
+            if role == "user":
+                self.turns[sid] = scope
+                return
+            scope = scope or self.turns.get(sid)
         ts = row.get("timestamp") or msg.get("timestamp") or row.get("time")
         ident = row.get("id")
-        response = row.get("type") == "token_usage_record"
-        breakdown = {}
-        model = None
-        if rt == "Codex":
-            payload = row.get("payload") or row
-            if row.get("type") == "turn_context":
-                self.models[sid] = payload.get("model")
-                return
-            model = payload.get("model") or self.models.get(sid)
-        if rt == "Codex" and response:
-            p = row["payload"]
-            ident = p.get("response_id") or ident
-            breakdown = p["usage"]
-            amount = combined(breakdown)
-        elif rt == "Codex":
-            p = row.get("payload") or row
-            if not isinstance(p, dict) or p.get("type") != "token_count" or not p.get("info"):
-                return
-            info = p["info"]
-            total = combined(info.get("total_token_usage") or {})
-            breakdown = info.get("last_token_usage") or {}
-            last = combined(breakdown)
-            prev = self.previous.get(sid)
-            if total:
-                if total == prev:
-                    return
-                self.previous[sid] = total
-                ident = [sid, total]
-            if last:
-                amount = last
-            elif total and prev is not None and total > prev:
-                amount = total - prev
-            else:
-                # An initial cumulative snapshot may include prior years or a resumed thread.
-                self.skips["no_baseline"] += 1
-                return
-        elif rt == "Claude Code" and role == "assistant" and msg.get("usage"):
+        if rt == "Claude Code" and role == "assistant" and msg.get("usage"):
             u = msg["usage"]
-            amount = sum(get(u, k) for k in ("input_tokens", "output_tokens",
-                                             "cache_read_input_tokens", "cache_creation_input_tokens"))
-            if "cache_creation_input_tokens" not in u and u.get("cache_creation"):
-                amount += sum(get(u["cache_creation"], k) for k in
-                              ("ephemeral_5m_input_tokens", "ephemeral_1h_input_tokens"))
             if msg.get("id"):
                 ident = [msg["id"], row.get("requestId")]
+            amount = claude(u)
         elif rt == "Kimi Code":
             if row.get("type") == "usage.record" and row.get("usageScope") == "turn":
                 u = row["usage"]
@@ -140,25 +133,34 @@ class Meter:
                 get(u, "tool", "tool_tokens", "toolUsePromptTokenCount"))
         elif rt == "OpenClaw" and role == "assistant" and msg.get("usage"):
             if (msg.get("api") == "openclaw-transcript" or msg.get("model") == "delivery-mirror"
-                    or str(msg.get("idempotencyKey", "")).startswith("codex-app-server:")):
+                    or str(msg.get("idempotencyKey", "")).startswith("codex-app-server:")
+                    # These command line tools log the calls that OpenClaw makes through them.
+                    or msg.get("api") == "cli" and re.search("claude|codex|gemini", str(msg.get("provider")))):
                 self.skips["mirror"] += 1
                 return
             u = msg["usage"]
             amount = get(u, "totalTokens", "total_tokens") or sum(
                 get(u, k) for k in ("input", "output", "cacheRead", "cacheWrite"))
+            # Event ids have eight digits. A forked session keeps the id and the time.
             ident = ident or msg.get("id")
+            ident = ident and [ident, ts]
         else:
             return
-        cost = pricing.estimate(rt, row, amount, model, breakdown)
-        self._store(sid, ts, ident, amount, response, breakdown, cost=cost, logged=pricing.logged_cost(rt, row))
+        self._store(sid, ts, ident, amount, scope, pricing.estimate(rt, row, amount, None, u),
+                    pricing.logged_cost(rt, row))
+        if rt == "Claude Code":
+            # An advisor model can answer inside the same response. The totals leave it out.
+            for i, part in enumerate(u.get("iterations") or ()):
+                if part.get("type") == "advisor_message":
+                    n = claude(part)
+                    self._store(sid, ts, ident and [ident, i], n, scope,
+                                pricing.estimate(rt, {}, n, part.get("model"), part))
 
     def workbuddy_summary(self, sid, updated, amount):
-        try:
-            self._store(str(sid), updated, [sid, updated], amount, summary=True)
-        except (ValueError, OverflowError, TypeError, OSError):
-            self.skips["invalid"] += 1
+        self.store = "s"
+        self._attempt(self._store, str(sid), updated, [sid, updated], amount)
 
-    def _store(self, sid, ts, ident, amount, response=False, u=None, summary=False, cost=0, logged=0):
+    def _store(self, sid, ts, ident, amount, scope=None, cost=0, logged=0):
         rt = self.runtime
         if not number(amount):
             return
@@ -167,89 +169,106 @@ class Meter:
             self.skips["future"] += 1
             return
         when = at.astimezone(timezone.utc).isoformat()
-        key = digest([rt, ident or [sid, when, amount]])
-        record = [rt, when, key, amount]
-        if rt == "Codex":
-            if response:
-                if key in self.responses:
-                    return
-                self.responses.add(key)
-            # Late confirmations can cross turn, day and year boundaries.
-            # Require matching breakdowns when both records carry them.
-            detail = tuple(u.get(k) for k in ("input_tokens", "output_tokens",
-                                             "cached_input_tokens", "reasoning_output_tokens"))
-            for prior in self.codex_pairs:
-                other_sid, other_amount, other_type, other_detail, other_time, original = prior
-                if sid != other_sid or amount != other_amount or response == other_type:
-                    continue
-                if any(a != b for a, b in zip(detail, other_detail) if None not in (a, b)):
-                    continue
-                detailed = all(x is not None for x in detail[:2] + other_detail[:2])
-                if (response or not detailed) and abs((at - other_time).total_seconds()) > 5:
-                    continue
-                if cost and len(original) == 4:
-                    original.append({"usdNano": cost})
-                self.codex_pairs.remove(prior)
-                return
-            self.codex_pairs.append((sid, amount, response, detail, at, record))
+        if not ident:
+            # Equal calls can share a clock tick. Number them so copies of the file still match.
+            ident = [sid, when, amount]
+            n = self._anonymous[tuple(ident)]
+            self._anonymous[tuple(ident)] += 1
+            ident += [n] if n else []
         if at.year != self.year:
             return
-        if rt == "WorkBuddy":
-            record.append(("s" if summary else "d") + digest([rt, sid]))
-        if cost:
-            record.append({"usdNano": cost})
-        elif logged:
-            record.append({"loggedNano": logged})
-        self.calls.append((sid, record))
+        key = digest([rt, ident])
+        counts = amount, cost, 0 if cost else logged
+        if key in self._calls:
+            _, first, known, other, _ = self._calls[key]
+            when, counts, scope = combine((when, counts, scope), (first, known, other))
+        self._calls[key] = sid, when, counts, scope, self.store + digest([rt, sid]) if rt in STORES else None
+
+
+def claude(u):
+    amount = sum(get(u, k) for k in ("input_tokens", "output_tokens",
+                                     "cache_read_input_tokens", "cache_creation_input_tokens"))
+    if "cache_creation_input_tokens" not in u and u.get("cache_creation"):
+        amount += sum(get(u["cache_creation"], k) for k in
+                      ("ephemeral_5m_input_tokens", "ephemeral_1h_input_tokens"))
+    return amount
+
+
+def parse(row, zone):
+    """Check one exported call. Rows may come from another device or an older version."""
+    extra = {}
+    if isinstance(row, list) and row and isinstance(row[-1], dict):
+        *row, extra = row
+    if (not set(extra) <= {"usdNano", "loggedNano", "scope", "daily"} or {"usdNano", "loggedNano"} <= set(extra)
+            or extra.get("scope", "sub") not in ("sub", "auto") or extra.get("daily", True) is not True):
+        raise ValueError("Invalid usage details")
+    if not isinstance(row, list) or len(row) not in (4, 5):
+        raise ValueError("Invalid usage record")
+    rt, when, key, amount, tag = (row + [""])[:5]
+    if rt not in SOURCES or not isinstance(key, str) or not re.fullmatch("[a-f0-9]{32}", key):
+        raise ValueError("Invalid usage source or key")
+    if len(row) == 5 and (rt not in STORES or not isinstance(tag, str) or not re.fullmatch("[dms][a-f0-9]{32}", tag)):
+        raise ValueError("Invalid session reference")
+    if not isinstance(when, str) or not number(amount):
+        raise ValueError("Invalid usage timestamp or count")
+    at = datetime.fromisoformat(when)
+    if at.tzinfo is None:
+        raise ValueError("Missing usage timezone")
+    counts = amount, number(extra.get("usdNano", 0)), number(extra.get("loggedNano", 0))
+    return (rt, key), at.astimezone(zone), counts, tag, extra.get("scope"), "daily" in extra
+
+
+def combine(a, b, largest=max):
+    """Copies, forks and streaming updates share a key. Keep the largest snapshot at its first time."""
+    scopes = a[2], b[2]
+    return min(a[0], b[0]), largest(a[1], b[1]), min(scopes) if all(scopes) else None
+
+
+def merge(rows, year, zone):
+    """One entry for each call in all exports: counts, day, store, scope and whether it is a daily remainder."""
+    unique, best, unread = {}, {}, set()
+    for row in rows:
+        if isinstance(row, dict):
+            if set(row) != {"unread"} or not re.fullmatch("[a-f0-9]{32}", str(row["unread"])):
+                raise ValueError("Invalid coverage record")
+            unread.add(row["unread"])
+            continue
+        key, at, counts, tag, scope, daily = parse(row, zone)
+        if at.year != year:
+            continue
+        day = at.date().isoformat()
+        if key in unique:
+            old, first, _, other, _ = unique[key]
+            # A daily remainder shrinks when another export still has more of the detail.
+            day, counts, scope = combine((day, counts, scope), (first, old, other), min if daily else max)
+        unique[key] = counts, day, tag, scope, daily
+        if tag:
+            session = key[0], tag[1:]
+            best[session] = min(best.get(session, tag[0]), tag[0])
+    return {key: v for key, v in unique.items() if not v[2] or best[key[0], v[2][1:]] == v[2][0]}, unread
 
 
 def aggregate(rows, year, zone):
-    # Copies and streaming updates can share a request key. Keep the largest snapshot.
-    unique, details, fallback = {}, set(), {}
-    for row in rows:
-        cost = logged = 0
-        if isinstance(row, list) and row and isinstance(row[-1], dict):
-            if set(row[-1]) == {"usdNano"}:
-                cost = number(row[-1]["usdNano"])
-            elif set(row[-1]) == {"loggedNano"}:
-                logged = number(row[-1]["loggedNano"])
-            else:
-                raise ValueError("Invalid price")
-            row = row[:-1]
-        if not isinstance(row, list) or len(row) not in (4, 5):
-            raise ValueError("Invalid usage record")
-        rt, when, key, amount = row[:4]
-        if rt not in SOURCES or not isinstance(key, str) or not re.fullmatch("[a-f0-9]{32}", key):
-            raise ValueError("Invalid usage source or key")
-        if not isinstance(when, str) or not number(amount):
-            raise ValueError("Invalid usage timestamp or count")
-        at = datetime.fromisoformat(when)
-        if at.tzinfo is None:
-            raise ValueError("Missing usage timezone")
-        at = at.astimezone(zone)
-        if at.year == year:
-            entry = (amount, at.date().isoformat(), cost, logged)
-            if len(row) == 5:
-                tag = row[4]
-                if rt != "WorkBuddy" or not isinstance(tag, str) or not re.fullmatch("[ds][a-f0-9]{32}", tag):
-                    raise ValueError("Invalid session reference")
-                if tag.startswith("s"):
-                    fallback[rt, key] = (tag[1:], entry)
-                    continue
-                details.add(tag[1:])
-            unique[rt, key] = max(unique.get((rt, key), (0, "")), entry)
-    used_summary = False
-    for key, (session, entry) in fallback.items():
-        if session not in details:
-            unique[key] = entry
-            used_summary = True
-    result = summarize(unique)
-    covered = sum(n for n, _, cost, logged in unique.values() if cost or logged)
-    add_estimate(result, covered, sum(c + logged for _, _, c, logged in unique.values()))
-    if result and any(entry[3] for entry in unique.values()):
-        result["includesLoggedCost"] = True
-    if result and used_summary:
-        result["workbuddySummary"] = True
+    unique, unread = merge(rows, year, zone)
+    result = summarize({key: (counts[0], day) for key, (counts, day, *_) in unique.items()})
+    if not result:
+        return None
+    parts = Counter(unreadLogs=len(unread))
+    covered = value = 0
+    for (rt, _), ((n, cost, logged), _, tag, scope, daily) in unique.items():
+        if cost or logged:
+            covered += n
+            value += cost + logged
+        if logged:
+            result["includesLoggedCost"] = True
+        if rt == "WorkBuddy" and tag.startswith("s"):
+            result["workbuddySummary"] = True
+        if scope:
+            parts["subagentTokens" if scope == "sub" else "automaticTokens"] += n
+        if daily:
+            parts["dailySummaryTokens"] += n
+    add_estimate(result, covered, value)
+    result.update({k: number(n) for k, n in parts.items() if n})
     return result
 
 
@@ -262,7 +281,7 @@ def summarize(unique):
     if not unique:
         return None
     monthly, agents, daily = [0] * 12, Counter(), Counter()
-    for (rt, _), (amount, day, _, _) in unique.items():
+    for (rt, _), (amount, day) in unique.items():
         monthly[int(day[5:7])-1] += amount
         agents[rt] += amount
         daily[day] += amount
@@ -279,15 +298,17 @@ def graph(path, year):
     counts = Counter()
     dates = set()
     covered = cost = 0
+    latest = datetime.now(timezone.utc).date() + timedelta(days=1)
     for item in doc["contributions"]:
         day = item["date"]
         date = datetime.strptime(day, "%Y-%m-%d").date()
         if date.isoformat() != day or day in dates:
             raise ValueError("日期重复或无效")
         dates.add(day)
-        if date.year != year:
+        if date.year != year or date > latest:
             continue
         day_total = 0
+        priced = item["totals"].get("costIsComplete", True) is True
         for row in item["clients"]:
             name = GRAPH_NAMES.get(re.sub("[^a-z0-9]", "", row["client"].lower()), "其他助手")
             u = row["tokens"]
@@ -297,12 +318,12 @@ def graph(path, year):
             if n:
                 counts[name, day] += n
                 price = pricing.reported(row.get("cost"))
-                if price and row.get("costIsComplete", True) is True:
+                if price and priced and row.get("costIsComplete", True) is True:
                     covered += n
                     cost += price
         if day_total != number(item["totals"]["tokens"]):
             raise ValueError("Tokscale 当日总量不符")
-    result = summarize({(rt, day): (value, day, 0, 0) for (rt, day), value in counts.items()})
+    result = summarize({(rt, day): (value, day) for (rt, day), value in counts.items()})
     if result:
         result["source"] = "tokscale"
         add_estimate(result, covered, cost)
@@ -337,4 +358,10 @@ def public(data, year):
         result["workbuddySummary"] = True
     if data.get("source") == "tokscale":
         result["source"] = "tokscale"
+    for key in ("subagentTokens", "automaticTokens", "dailySummaryTokens", "unreadLogs"):
+        n = number(data.get(key, 0))
+        if n > (total if key != "unreadLogs" else 10**7):
+            raise ValueError("Token 统计不符")
+        if n:
+            result[key] = n
     return result

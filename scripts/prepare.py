@@ -34,7 +34,8 @@ def signature(args, files):
     # Ordered digests keep F1:L... references tied to the correct export.
     parts = [args.year, args.tz, len(args.usage), bool(args.tokscale), sys.version_info[:3], [checksum(p) for p in files],
              checksum(args.aliases) if args.aliases else None,
-             checksum(SCRIPTS / "analyze.py"), checksum(SCRIPTS / "usage.py"), checksum(SCRIPTS / "usage_sources.py"), checksum(SCRIPTS / "pricing.py"),
+             checksum(SCRIPTS / "analyze.py"), checksum(SCRIPTS / "usage.py"), checksum(SCRIPTS / "usage_sources.py"),
+             checksum(SCRIPTS / "codex_usage.py"), checksum(SCRIPTS / "pricing.py"),
              checksum(SCRIPTS / "price_data.py"), checksum(SCRIPTS / "brief.py")]
     if args.tz == "local":
         parts.extend([os.getenv("TZ"), time.tzname, time.timezone, time.altzone, time.daylight])
@@ -84,7 +85,7 @@ def prepare(args, tmp):
     inputs = args.inputs
     usage = args.usage
     info = {}
-    partial = False
+    partial = undecoded = False
     if not inputs:
         local = owned(work / "local", LOCAL)
         options = ["--device=" + (args.device or "local")]
@@ -106,8 +107,11 @@ def prepare(args, tmp):
         coverage = json.loads((tmp / "local/coverage.json").read_text(encoding="utf-8"))
         info.update(jobs=coverage["jobs"], cache=coverage["cache"])
         # Show what was actually scanned so the scope can be narrowed with --source.
-        info["sources"] = [dict(runtime=src["runtime"], files=src["files"], accepted=src["accepted"],
+        info["sources"] = [dict({k: src[k] for k in ("runtime", "files", "accepted", "usage_records", "unread_files",
+                                                     "daily_totals") if k in src},
                                 errors=sorted(src["errors"])) for src in coverage["sources"]]
+        info["usage"] = coverage["usage"]
+        undecoded = any("ZstdDecoderMissing" in src["errors"] for src in coverage["sources"])
         partial |= any(k != "missing" or args.source is not None
                        for src in coverage["sources"] for k in src["errors"])
         inputs = [tmp / "local/events.jsonl"]
@@ -148,7 +152,10 @@ def prepare(args, tmp):
                 seconds=dict(collect=round(collected-start, 3), analysis=round(end-collected, 3),
                              total=round(end-start, 3)))
     print(json.dumps(info))
-    if partial:
+    if undecoded:
+        print("压缩日志没有解码器可用，里面的消息和 Token 都没算进去。先换用 Python 3.14，或装好 zstd 命令或 "
+              "Node 22.15 以上版本，再用同一命令重跑。", file=sys.stderr)
+    elif partial:
         print("部分记录未能读取（警告，不是失败，结果已生成）。不要重跑，按 coverage.json 和 leads.md "
               "把缺口写进 scope。本次分析不会复用。", file=sys.stderr)
 

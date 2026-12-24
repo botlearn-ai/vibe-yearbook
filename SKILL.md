@@ -32,14 +32,23 @@ description: Make an evidence-backed Vibe Coding year in review from authorized,
 
 在工具包根目录执行。替换 `YYYY`、私有任务目录 `WORK` 和独立交付目录 `OUTPUT`。`WORK` 用系统临时目录下的新目录，不放进交付目录、仓库或同步盘。选一种来源方式，同一批历史只采一次。**仅指定文件、目录或导出时必须用 `--source` 或 `--inputs` 限定范围。** 仅知道文件来源时设备名用 `unknown`。
 
-**已获准读取本机各助手**，按以下两步运行。不加 `--source` 时会扫描本机所有支持的助手目录，包括与年报无关的项目。用户只要部分助手或项目、或在意读取范围时，第一行加一个或多个 `--source "cc=/path/to/export.jsonl"` 等标签，关闭默认扫描。prepare 输出的 `sources` 列出实际扫描的助手、文件数和错误，开工时据此向用户说明范围。
+**已获准读取本机各助手**，按以下两步运行。不加 `--source` 时会扫描本机所有支持的助手目录，包括与年报无关的项目。用户只要部分助手或项目、或在意读取范围时，第一行加一个或多个 `--source "cc=/path/to/export.jsonl"` 等标签，关闭默认扫描。prepare 输出的 `sources` 列出实际扫描的助手、文件数和错误，开工时据此向用户说明范围。出现 `ZstdDecoderMissing` 时，压缩日志里的消息和 Token 都没有算进去，按提示补上解码器后重跑。
 
 ```sh
 python3 scripts/prepare.py --year YYYY --work WORK --device local
 python3 scripts/brief.py --analysis WORK/analysis --out WORK/excerpts.jsonl WORK/local/events.jsonl
 ```
 
-**Token 用量**随采集写入私有 `usage.jsonl`。本机 prepare 自动汇总，多机只传获准的文件，旧导出没有用量文件就省略对应的 `--usage`。Atlas 有用量数据时自动把模型用量页放在年度称号前一页，成长和展望排在用量页之前。没有称号时，用量页作为最后一章。年度小票仍在正文之后，自动显示用量总数。无数据时不加用量页或用量数字。千以上用量以 K、M、B 等单位显示两位小数。用量页按已记录的 Token 数计算计价覆盖率。达 50% 时显示可计价部分的估算价值（人民币 / 美元）和覆盖率，不代表用户支出。小票不展示金额。旧记录只有总数时，需从原始日志重新采集才能估价。稿件中不要另写用量章节。看 `coverage.json` 各来源的 `usage_records` 和 `usage_skipped`，在范围说明中注明缺失来源。用量含缓存，独立于用户发言，可能含未标明的后台调用，不代表全账户用量或费用。无数据时不要估算。WorkBuddy 的会话明细优先，若 `stats.tokens.workbuddySummary` 为真，说明部分用量按旧库更新时间归入日期。Cursor、Trae 等导出格式见[用量来源](references/sources.md#token-用量)。用户提供 Tokscale graph JSON 时，可在 prepare 命令中加 `--tokscale 文件` 代替所有原生用量统计，保留原消息来源。只对获准的范围使用，不能与 `--usage` 混用。不要自动登录、同步或发送历史。
+**Token 用量**随采集写入私有 `usage.jsonl`。本机 prepare 自动汇总，多机只传获准的文件，旧导出没有用量文件就省略对应的 `--usage`。Atlas 有用量数据时自动把模型用量页放在年度称号前一页，成长和展望排在用量页之前。没有称号时，用量页作为最后一章。年度小票仍在正文之后，自动显示用量总数。无数据时不加用量页或用量数字。千以上用量以 K、M、B 等单位显示两位小数。用量页分开说明数据完整度和计价覆盖率。计价覆盖率按已记录的 Token 数计算，只说明多少用量有价格依据。达 50% 时显示可计价部分的估算价值（人民币 / 美元）和覆盖率，不代表用户支出。小票不展示金额。旧记录只有总数时，需从原始日志重新采集才能估价。稿件中不要另写用量章节。用量含缓存、子代理和自动任务，独立于用户发言，不代表全账户用量或费用。
+
+开工和交付时都看 prepare 输出的 `usage`，向用户说明用量是否完整，并把缺口写进范围说明。
+
+- `agents` 列出各助手的用量、首末日期、子代理和自动任务用量。`monthsWithoutUsage` 是有对话或前后有用量、当月却没有用量的月份，先问用户那几个月是否用过，不要写成用量为零。
+- `unreadFiles` 是没能完整读取的日志数，具体原因看各来源的 `errors`。
+- `sources[].daily_totals` 来自 Claude Code 的每日汇总，用来补上已被清理的日志。`added_tokens` 已计入总量。`undated_tokens` 只有累计数，没有日期，统计口径也无法核对，因此没有计入，要在范围说明里写明。
+- `tokscale` 是本机 Tokscale 缓存在同一截止日前的统计，只用来对账。用 `--source` 限定范围时不读取，也没有这一项。同一助手相差超过 2% 时先查原因，再写稿。
+
+无数据时不要估算。WorkBuddy 的会话明细优先，若 `stats.tokens.workbuddySummary` 为真，说明部分用量按旧库更新时间归入日期。Cursor、Trae 等导出格式见[用量来源](references/sources.md#token-用量)。用户提供 Tokscale graph JSON 时，可在 prepare 命令中加 `--tokscale 文件` 代替所有原生用量统计，保留原消息来源。只对获准的范围使用，不能与 `--usage` 混用。不要自动登录、同步或发送历史。
 
 **多设备**在每台获准的执行机同时跑第一行。第二台把命令中的 `A` 都换成 `B`。每台使用独立的私有目录。完整文件已在本地授权可读时，也可按设备分组同时跑多条带 `--source` 的采集命令。将两份获准汇总的文件放在对应目录，再执行后两行。示例按 UTC+8，按需换成真实时区。远程只传获准合并的规范记录，私有定位表留在原机。
 

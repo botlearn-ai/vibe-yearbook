@@ -12,9 +12,14 @@ import sqlite3
 import sys
 from contextlib import closing
 from pathlib import Path
-from usage import Meter, NATIVE
-from clawdb import automation_reason, notice_reason, read_db
+from usage import Meter, NATIVE, SOURCES, digest
+from usage_sources import scope_of
+from claude_history import recover
+from clawdb import automation_reason, notice_reason, read_db, turn_scope
+from codex_usage import born
+from completeness import describe
 from history_cache import HistoryCache, private_directory, signature, source_id
+from logs import is_log, lines, linked
 
 ALIASES = {"kimi": "Kimi Code", "kimicli": "Kimi Code", "kimicode": "Kimi Code",
            "cc": "Claude Code", "claude": "Claude Code", "claudecode": "Claude Code",
@@ -23,12 +28,13 @@ ALIASES = {"kimi": "Kimi Code", "kimicli": "Kimi Code", "kimicode": "Kimi Code",
            "cursor": "Cursor", "qoder": "Qoder"}
 ALIASES.update({re.sub(r"[ _-]", "", name.lower()): name for name in NATIVE})
 ALIASES.update(copilot="GitHub Copilot", qodercn="Qoder", qwen="Qwen Code", roo="Roo Code",
-               kilo="Kilo CLI", micode="MiMo Code", antigravity="Antigravity CLI")
-SPECIAL = {"WorkBuddy", "CodeBuddy", "OpenCode", "Cursor", "Qoder", "GitHub Copilot", "Kilo CLI", "MiMo Code"}
+               kilo="Kilo CLI", micode="MiMo Code", antigravity="Antigravity CLI", dsh="DeepSeek Harness")
+SPECIAL = {"WorkBuddy", "CodeBuddy", "OpenCode", "Cursor", "Qoder", "GitHub Copilot", "Kilo CLI", "MiMo Code",
+           "Hermes", "DeepSeek Harness"}
 # Only known local transcript layouts, relative to the approved assistant root.
 LAYOUTS = {"Qwen Code": ("*/chats/*.jsonl",), "Junie": ("*/events.jsonl",),
            "Kiro": ("*.json", "*.jsonl"), "Amp": ("*.json",), "Command Code": ("*/*.jsonl",),
-           "Antigravity CLI": ("*/.system_generated/logs/transcript.jsonl",),
+           "Antigravity CLI": ("brain/*/.system_generated/logs/transcript.jsonl", "conversations/*.db"),
            **{name: ("*/ui_messages.json",) for name in ("Cline", "Roo Code", "Kilo Code")}}
 SQL = {".db", ".sqlite", ".sqlite3"}
 INVALID = (OSError, ValueError, TypeError, OverflowError, RecursionError, sqlite3.Error)
@@ -44,6 +50,17 @@ MACHINE = re.compile(
     r"/(?:clear|compact|login|logout|usage|exit|status|model|resume|config|permissions|help)\b)", re.I)
 SENSITIVE = re.compile(r"(^|[-_.])(auth|oauth|credentials?|secrets?|passwords?|keys?|cookies?|tokens?|"
                        r"settings|config|credentials-store|env|keychain|ssh|gnupg|wallets?)([-_.]|$)", re.I)
+
+
+# Tool output fills most of a Codex rollout. Skip rows that hold neither typed text nor counters.
+CODEX_NOISE = re.compile(
+    rb'\{"timestamp":"[^"]{1,40}",(?:"ordinal":\d+,)?"type":"(?:response_item|event_msg)","payload":\{"type":"'
+    rb'(?:(?!(?:message|user_message|token_count|task_started|task_complete|turn_aborted)")'
+    rb'|message",(?:"id":(?:"[^"]{0,200}"|null),)?"role":"(?:assistant|developer|system)")')
+
+
+def no_usage(line):
+    return b'"usage"' not in line
 
 
 def obj(v):
@@ -95,15 +112,54 @@ def stamp(raw, zone):
 
 
 def restricted(p):
-    return p.is_symlink() or (getattr(p, "is_junction", lambda: False)()) or bool(SENSITIVE.search(p.name))
+    return linked(p) or bool(SENSITIVE.search(p.name))
 
 
 def nested_file(p):
     # macOS /tmp and /var are OS aliases for /private/tmp and /private/var.
     aliases = (Path("/tmp"), Path("/var")) if sys.platform == "darwin" else ()
-    return any(part.is_symlink() or getattr(part, "is_junction", lambda: False)()
-               for part in (p,) + tuple(p.parents)
+    return any(linked(part) for part in (p,) + tuple(p.parents)
                if not (part in aliases and part.resolve() == Path("/private")/part.name))
+
+
+def real(path):
+    """Dotfile managers often link an assistant's whole folder. Links inside it stay excluded."""
+    try:
+        return path.resolve() if nested_file(path) else path
+    except (OSError, RuntimeError):
+        return path
+
+
+# Top-level folders worth entering in each assistant's own directory.
+ROOTS = {"Codex": ("sessions", "archived_sessions", "sqlite"), "Claude Code": ("projects", "transcripts"),
+         "OpenClaw": ("agents",), "Kimi Code": ("sessions",), "Gemini CLI": ("tmp",), "Pi": ("sessions",)}
+CHECKPOINT = re.compile(r"\.checkpoint\.[0-9a-f-]{36}\.jsonl", re.I)
+
+
+def expected(runtime, parts, name):
+    """Known transcript locations below an assistant's own directory."""
+    depth = len(parts)
+    if runtime == "Codex":
+        if parts and parts[0] != "sqlite":
+            return is_log(name)
+        return bool(re.fullmatch(r"codex[^/]*\.db" if parts else
+                                 r"(?:state|thread_history)(?:_\d+)?\.sqlite|history\.jsonl", name))
+    if runtime == "Claude Code":
+        if not parts:
+            return name == "history.jsonl"
+        return is_log(name) and (parts[0] == "transcripts" or depth == 2 or
+                                 "subagents" in parts and name.startswith("agent-"))
+    if runtime == "Kimi Code":
+        return name == "wire.jsonl" and (depth == 3 or depth == 5 and parts[3] in ("agents", "subagents"))
+    if runtime == "Gemini CLI":
+        return depth == 3 and parts[2] == "chats" and (is_log(name) or name.endswith(".json"))
+    if runtime == "OpenClaw":
+        if parts[2:] == ("agent",):
+            return name == "openclaw-agent.sqlite"
+        # Resets and deletions keep the transcript under a dated suffix.
+        return parts[2:3] == ("sessions",) and (name == "sessions.json" or ".jsonl" in name and not (
+            name.endswith((".json", ".json.migrated")) or CHECKPOINT.search(name)))
+    return is_log(name)
 
 
 def paths(root, runtime, auto, stats):
@@ -111,72 +167,69 @@ def paths(root, runtime, auto, stats):
     if root.is_file():
         yield root
         return
-    allowed = {
-        "Codex": ("sessions", "archived_sessions", "sqlite"),
-        "Claude Code": ("projects",), "OpenClaw": ("agents",),
-        "Kimi Code": ("sessions",), "Gemini CLI": ("tmp",), "Pi": ("sessions",)}
     def error(ex):
         stats["errors"][type(ex).__name__] += 1
     for top, dirs, files in os.walk(root, onerror=error, followlinks=False):
         d = Path(top)
         parts = d.relative_to(root).parts
-        dirs[:] = [n for n in dirs if not restricted(d/n) and n.lower() not in
-                   {"node_modules", ".git", "subagents", "plugins", "cache", "skills", "backups", "__pycache__"}]
+        dirs[:] = [n for n in dirs if n.lower() not in
+                   {"node_modules", ".git", "tool-results", "plugins", "cache", "skills", "backups", "__pycache__"}]
         if auto:
-            if not parts:
-                dirs[:] = [n for n in dirs if n in allowed[runtime]]
+            # Project folders are named after paths such as "my-auth-service". Only the file names matter here.
+            dirs[:] = [n for n in dirs if (parts or n in ROOTS[runtime]) and not linked(d/n)]
             if runtime == "OpenClaw" and len(parts) >= 2:
-                dirs[:] = [n for n in dirs if len(parts) == 2 and n in ("sessions", "agent")]
-            if runtime == "Gemini CLI" and len(parts) >= 2:
-                dirs[:] = [n for n in dirs if len(parts) == 2 and n == "chats"]
-            if runtime == "Claude Code" and len(parts) >= 2:
-                dirs[:] = []
+                dirs[:] = [n for n in dirs if parts[2:3] == ("sessions",) or
+                           len(parts) == 2 and n in ("sessions", "agent")]
+        else:
+            hidden = [n for n in dirs if restricted(d/n)]
+            if hidden:
+                stats["excluded"]["protected_or_linked_folders"] += len(hidden)
+                dirs[:] = [n for n in dirs if n not in hidden]
+        names = set(files)
         for name in files:
             p = d/name
-            if restricted(p) or not p.is_file() or name.startswith(("agent-", "subagent-")):
+            if (linked(p) if auto else restricted(p)) or auto and not expected(runtime, parts, name):
                 continue
-            if auto:
-                if runtime == "Kimi Code" and (name != "wire.jsonl" or not (
-                        len(parts) == 3 or (len(parts) == 5 and parts[3] == "agents"))):
-                    continue
-                if runtime == "Codex":
-                    if parts and parts[0] in ("sessions", "archived_sessions") and ".jsonl" not in name:
-                        continue
-                    if not parts and not re.fullmatch(r"(?:state|thread_history)(?:_\d+)?\.sqlite|history\.jsonl", name):
-                        continue
-                    if parts and parts[0] == "sqlite" and not re.fullmatch(r"codex[^/]*\.db", name):
-                        continue
-                if runtime == "OpenClaw" and not (
-                    len(parts) == 3 and ((parts[-1] == "sessions" and (name.endswith(".jsonl") or name == "sessions.json")) or
-                    (parts[-1] == "agent" and name == "openclaw-agent.sqlite"))):
-                    continue
-                if runtime == "Gemini CLI" and d.name != "chats":
-                    continue
-                if runtime in ("Claude Code", "Pi") and not name.endswith(".jsonl"):
-                    continue
-                if runtime == "Claude Code" and not parts and name != "history.jsonl":
-                    continue
-            if p.suffix.lower() in SQL | {".json", ".jsonl", ".ndjson"}:
-                yield p
+            if not p.is_file():  # Also a path that is too long for Windows.
+                stats["errors"]["unreadable_file"] += 1
+                continue
+            plain = re.sub(r"\.(?:gz|zst|zstd)$", "", name, flags=re.I)
+            if auto or is_log(name) or p.suffix.lower() in SQL | {".json"}:
+                # Compression can leave the original in place for a moment.
+                if plain == name or plain not in names:
+                    yield p
             elif ".jsonl." in name:
                 stats["excluded"]["archived_or_compressed_files"] += 1
 
 
-def rows(path, stats, with_lines=False):
-    with path.open("rb") as stream:
-        if path.suffix.lower() == ".json":
+def lane(path, runtime):
+    """(Usage only, scope) of a file that holds no typed messages of its own."""
+    if (path.name.startswith(("agent-", "subagent-")) or "subagents" in path.parts
+            or runtime == "Kimi Code" and path.parent.parent.name == "agents" and path.parent.name != "main"):
+        return True, "sub"
+    return ("codex-home" in path.parts or ".jsonl.deleted." in path.name
+            or runtime == "Claude Code" and path.parent.name == "transcripts"), None
+
+
+def rows(path, stats, with_lines=False, skip=None):
+    if path.suffix.lower() == ".json":
+        with path.open("rb") as stream:
             content = json.load(stream)
-            for row in content if isinstance(content, list) else [content]:
-                yield (None, row) if with_lines else row
-        else:
-            for n, line in enumerate(stream, 1):
-                if not line.strip():
-                    continue
-                try:
-                    row = json.loads(line.decode("utf-8-sig"))
-                    yield (n, row) if with_lines else row
-                except (ValueError, RecursionError):
-                    stats["errors"]["invalid_json_line"] += 1
+        for row in content if isinstance(content, list) else [content]:
+            yield (None, row) if with_lines else row
+        return
+    for n, line in lines(path, stats["errors"]):
+        if not line.strip() or skip and skip(line):
+            continue
+        try:
+            row = json.loads(line.decode("utf-8-sig"))
+        except (ValueError, RecursionError):
+            if line.endswith(b"\n"):
+                stats["errors"]["invalid_json_line"] += 1
+            else:
+                stats["excluded"]["unfinished_line"] += 1  # The client may still be writing it.
+            continue
+        yield (n, row) if with_lines else row
 
 
 def first(row, fields):
@@ -222,56 +275,55 @@ def external(r):
                 or any(r.get(k) for k in ("sender", "senderId", "sender_id", "groupId", "isGroup", "senderName")))
 
 
-def records(path, runtime, stats, blocked, projects):
+def records(path, runtime, stats, blocked):
     ids = ("sessionId", "session_id", "threadId", "thread_id", "session", "conversation_id", "conversationId")
     times = ("timestamp", "ts", "created_at", "createdAt", "time", "create_time", "created_at_ms", "date")
-    sid, project = path.stem, ""
+    # A rotated or compressed copy keeps the session of the original.
+    sid, project = re.split(r"\.(?:json|jsonl|ndjson)(?:\.|$)", path.name, maxsplit=1, flags=re.I)[0], ""
     if path.name in ("ui_messages.json", "events.jsonl"):
         sid = path.parent.name
+    meter = stats["meter"]
     if runtime == "Antigravity CLI" and path.name == "transcript.jsonl":
         sid = path.parent.parent.parent.name
+        meter.store = "s"  # The conversation database has the same calls.
     if runtime == "Kimi Code" and path.name == "wire.jsonl":
         sid = path.parent.name
         if path.parent.parent.name == "agents":
             sid = path.parent.parent.parent.name + ":" + sid
-    def unpack(r, session, project):
+    def unpack(r, session, project, scope, quiet):
+        """Count every call. Quote only what the person typed in a session of their own."""
         if not isinstance(r, dict):
             return
         typ = r.get("type")
         session = first(r, ids) or session
         project = r.get("cwd") or r.get("project") or project
         msg = obj(r.get("message")) or r
-        if runtime == "OpenClaw":
-            blocked_turn = (automation_reason(r) or automation_reason(msg) or automated(r)
-                            or automated(msg) or external(r) or external(msg))
-            if msg.get("role") == "user":
-                blocked_turn = blocked_turn or not clean({"text": msg.get("content", msg.get("text"))}, runtime)
-            stats["meter"].observe(r, session, bool(blocked_turn))
-            reason = automation_reason(r)
-            if reason:
-                stats["excluded"][reason] += 1
-                return
-        if automated(r):
-            stats["excluded"]["machine_or_delegated"] += 1
-            return
+        scope = scope or scope_of(r)
+        reason = automation_reason(r) if runtime == "OpenClaw" else None
+        # OpenCode can run Claude Code. It passes the whole conversation and keeps the typed text itself.
+        if not quiet and (reason or automated(r) or r.get("entrypoint") == "opencode"):
+            stats["excluded"][reason or "machine_or_delegated"] += 1
+            quiet = True
         for k in ("messages", "conversations", "sessions", "events", "turns", "chats"):
             if isinstance(r.get(k), list):
                 for child in r[k]:
-                    yield from unpack(child, first(r, ids) or r.get("id") or session, project)
+                    yield from unpack(child, first(r, ids) or r.get("id") or session, project, scope, quiet)
                 return
         if isinstance(r.get("mapping"), dict):
             for node in r["mapping"].values():
-                yield from unpack(obj(node).get("message"), first(r, ids) or r.get("id") or session, project)
+                yield from unpack(obj(node).get("message"), first(r, ids) or r.get("id") or session, project, scope, quiet)
             return
         if typ in ("event_msg", "response_item"):
             msg = obj(r.get("payload"))
         if msg is not r:
+            scope = scope or scope_of(msg)
             reason = automation_reason(msg) if runtime == "OpenClaw" else None
-            if reason or automated(msg):
+            if not quiet and (reason or automated(msg)):
                 stats["excluded"][reason or "machine_or_delegated"] += 1
-                return
-        if runtime != "OpenClaw":
-            stats["meter"].observe(r, session)
+                quiet = True
+        meter.observe(r, session, scope or (turn_scope(r) if runtime == "OpenClaw" else None))
+        if quiet or runtime == "Codex" and meter.copied(session):
+            return
         if runtime == "Kimi Code" and msg.get("type") == "TurnBegin":
             msg = {"role": "user", "content": obj(msg.get("payload")).get("user_input")}
         when = first(r, times) or first(msg, times)
@@ -297,7 +349,10 @@ def records(path, runtime, stats, blocked, projects):
             stats["excluded"]["external_sender"] += 1
             return
         yield {"session": session, "project": project, "ts": when, "text": text(value)}
-    for line, r in rows(path, stats, with_lines=True):
+    quiet, scope = lane(path, runtime)
+    opened = False
+    skip = CODEX_NOISE.match if runtime == "Codex" else no_usage if quiet and runtime == "Claude Code" else None
+    for line, r in rows(path, stats, True, skip):
         if not isinstance(r, dict):
             continue
         if runtime == "OpenClaw" and path.name == "sessions.json" and path.parent.name == "sessions":
@@ -305,23 +360,28 @@ def records(path, runtime, stats, blocked, projects):
                 if not isinstance(item, dict) or not item.get("sessionId"):
                     continue
                 meta = dict(item, sessionKey=key)
-                if automation_reason(meta) or automated(meta) or external(meta):
-                    blocked.add(str(item["sessionId"]))
+                reason = automation_reason(meta)
+                if reason or automated(meta) or external(meta):
+                    blocked[str(item["sessionId"])] = scope_of(meta) or ("auto" if reason else None)
             continue
-        typ = r.get("type")
-        if typ in ("session_meta", "session"):
-            meta = obj(r.get("payload")) or r
-            sid = meta.get("id") or first(meta, ids) or sid
-            project = meta.get("cwd") or project
-            if automated(meta) or automated(r) or (
-                    runtime == "OpenClaw" and (external(meta) or automation_reason(meta) or automation_reason(r))):
-                blocked.add(str(sid))
-                stats["excluded"]["machine_session"] += 1
-                return
+        if r.get("type") in ("session_meta", "session"):
+            # A Codex fork repeats the headers of its ancestors.
+            if not (opened and runtime == "Codex"):
+                opened = True
+                meta = obj(r.get("payload")) or r
+                sid = meta.get("id") or first(meta, ids) or sid
+                project = meta.get("cwd") or project
+                reason = runtime == "OpenClaw" and (automation_reason(meta) or automation_reason(r))
+                if reason or automated(meta) or automated(r) or runtime == "OpenClaw" and external(meta):
+                    scope = scope or scope_of(meta) or scope_of(r) or ("auto" if reason else None)
+                    blocked[str(sid)] = scope
+                    stats["excluded"]["machine_session"] += 1
+                    quiet = True
+            meter.observe(r, sid, scope)
             continue
         if runtime == "Gemini CLI" and r.get("sessionId"):
             sid = r["sessionId"]
-        for row in unpack(r, sid, project):
+        for row in unpack(r, sid, project, scope, quiet):
             row["line"] = line
             yield row
 
@@ -338,16 +398,21 @@ def codex_db(path, blocked, projects, stats):
             for row in db.execute("SELECT " + ",".join(selected) + " FROM threads"):
                 record = dict(zip(selected, row))
                 if automated(record):
-                    blocked.add(str(row[0]))
+                    blocked[str(row[0])] = scope_of(record)
                 if record.get("cwd"):
                     projects[str(row[0])] = record["cwd"]
         if any(r[1] == "thread_id" for r in db.execute("PRAGMA table_info(automation_runs)")):
-            blocked.update(str(r[0]) for r in db.execute("SELECT thread_id FROM automation_runs"))
+            blocked.update({str(r[0]): "auto" for r in db.execute("SELECT thread_id FROM automation_runs")})
             cols.add("automation_runs")
         items = {r[1] for r in db.execute("PRAGMA table_info(thread_items)")}
         if {"thread_id", "created_at_ms", "item_json", "item_type"} <= items:
-            sql = "SELECT thread_id,created_at_ms,item_json FROM thread_items WHERE item_type IN ('userMessage','user_message')"
-            for sid, stamp_ms, raw in db.execute(sql):
+            turn_id = "turn_id" if "turn_id" in items else "NULL"
+            sql = ("SELECT thread_id,created_at_ms,item_json," + turn_id +
+                   " FROM thread_items WHERE item_type IN ('userMessage','user_message')")
+            for sid, stamp_ms, raw, turn in db.execute(sql):
+                if (born(turn) or born(sid) or 0) < (born(sid) or 0):
+                    stats["excluded"]["inherited_by_fork"] += 1
+                    continue
                 try:
                     item = obj(json.loads(raw))
                 except (TypeError, ValueError):
@@ -361,14 +426,40 @@ def codex_db(path, blocked, projects, stats):
             stats["errors"]["unsupported_sqlite"] += 1
 
 
+def hosted_claude(root):
+    """Claude Desktop gives each local agent session a home of its own."""
+    for top, dirs, _ in os.walk(root):
+        if ".claude" in dirs:
+            yield Path(top)/".claude"
+        depth = len(Path(top).relative_to(root).parts)
+        dirs[:] = [n for n in dirs if depth < 5 and not n.startswith(".") and n != "node_modules"]
+
+
 def defaults():
+    """Each assistant's folders on this machine: the current one, then moved, older and desktop copies."""
     h = Path.home()
+    data = [h/"Library/Application Support", h/".config", Path(os.getenv("APPDATA") or h/"AppData/Roaming")]
+    claws = [Path(os.getenv("OPENCLAW_STATE_DIR") or h/".openclaw"), h/".openclaw",
+             h/".clawdbot", h/".moltbot", h/".moldbot"]
+    gemini = Path(os.getenv("GEMINI_CLI_HOME") or h/".gemini")
     base = [("Claude Code", Path(os.getenv("CLAUDE_CONFIG_DIR") or h/".claude")),
             ("Codex", Path(os.getenv("CODEX_HOME") or h/".codex")),
-            ("Kimi Code", h/".kimi"), ("Kimi Code", h/".kimi-code"),
-            ("Gemini CLI", h/".gemini"), ("Pi", h/".pi"/"agent"),
-            ("OpenClaw", Path(os.getenv("OPENCLAW_STATE_DIR") or h/".openclaw"))]
-    return base
+            ("Kimi Code", h/".kimi"), ("Kimi Code", Path(os.getenv("KIMI_CODE_HOME") or h/".kimi-code")),
+            ("Gemini CLI", gemini), ("Pi", Path(os.getenv("PI_CODING_AGENT_DIR") or h/".pi/agent")), ("OpenClaw", claws[0])]
+    more = [("Claude Code", h/".claude"), ("Claude Code", h/".config/claude"),
+            *(("Claude Code", p) for p in h.glob(".cc-mirror/*/config")),
+            *(("Claude Code", p) for d in data for name in ("local-agent-mode-sessions", "claude-code-sessions")
+              for p in hosted_claude(d/"Claude"/name)),
+            ("Codex", h/".codex"), ("Pi", h/".pi/agent"), ("Gemini CLI", h/".gemini"), ("Gemini CLI", gemini/".gemini"),
+            *(("Kimi Code", d/"kimi-desktop/daimon-share/daimon/runtime/kimi-code/home") for d in data),
+            *(("OpenClaw", p) for p in claws[1:]),
+            *(("Codex", p) for d in claws for p in d.glob("agents/*/agent/codex-home"))]
+    found = []
+    for i, (name, path) in enumerate(base + more):
+        item = name, real(path)
+        if item not in found and (i < len(base) or item[1].is_dir()):
+            found.append(item)
+    return found
 
 
 # Desktop clients wrap the typed request in ambient context. Keep only what the person typed.
@@ -384,7 +475,8 @@ def _clean(row, label):
     if label == "OpenClaw":
         body = openclaw_filter(body)
     body = re.sub(r"(?s)<(paseo-system|chat-history-summary|system-reminder)\b[^>]*>.*?</\1>", "", body)
-    body = re.sub(r"\[Image #\d+\]", "", body).strip()
+    # Codex logs an attached picture as an empty element with its local path.
+    body = re.sub(r"\[Image #\d+\]", "", re.sub(r"<image\b[^>]*>\s*</image>", "", body)).strip()
     if label == "OpenClaw":
         reason = notice_reason(body)
         if reason:
@@ -406,7 +498,7 @@ def clean(row, label):
 
 def _source_files(path, runtime, auto, stats):
     path = path.expanduser().absolute()
-    if nested_file(path) or restricted(path) or path == Path.home() or not path.name:
+    if nested_file(path) or not auto and restricted(path) or path == Path.home() or not path.name:
         stats["errors"]["unauthorized_or_link"] += 1
         return []
     if sys.platform == "darwin" and len(path.parts) > 1 and path.parts[1] in ("tmp", "var"):
@@ -422,13 +514,13 @@ def _source_files(path, runtime, auto, stats):
                       if not nested_file(f) and not restricted(f) and f.is_file())
     if runtime in SPECIAL:
         from workbuddy import source_files
-        return list(source_files(runtime, path))
+        return list(source_files(runtime, path, stats))
     return sorted(paths(path, runtime, auto, stats),
                   key=lambda p: (p.suffix not in SQL, p.name == "history.jsonl"))
 
 
 def _read_file(file, runtime, stats, blocked, projects):
-    if runtime in SPECIAL or (runtime == "Kiro" and file.suffix.lower() in SQL):
+    if runtime in SPECIAL or (runtime in ("Kiro", "Antigravity CLI") and file.suffix.lower() in SQL):
         from workbuddy import read_file
         yield from read_file(runtime, file, stats)
     elif file.suffix.lower() in SQL:
@@ -439,122 +531,84 @@ def _read_file(file, runtime, stats, blocked, projects):
         else:
             stats["errors"]["unsupported_sqlite"] += 1
     else:
-        yield from records(file, runtime, stats, blocked, projects)
+        yield from records(file, runtime, stats, blocked)
 
 
-def _file_rows(file, runtime, year, zone, cutoff, blocked, projects, cache, totals):
+def scan(task):
+    """Read one file in any process. Decisions that depend on other files wait for gather()."""
+    file, runtime, year, zone, cutoff, mark = task
     meter = Meter(runtime, stamp, year, zone, cutoff)
+    excluded, errors = collections.Counter(), collections.Counter()
+    blocked, projects, found = {}, {}, []
     if nested_file(file):
-        totals["reads"] += 1
-        return [], {}, {"unauthorized_or_link": 1}, meter
-    fingerprint = source_id(file) if cache else None
-    key = str(file)
-    saved = cache.previous.get(key) if fingerprint else None
-    if saved and saved["stat"] == fingerprint:
-        rows = [(dt.datetime.fromisoformat(when), sid, text, project, line, None)
-                for when, sid, text, project, line in saved["rows"]]
-        if all(row[0] <= cutoff for row in rows) and source_id(file) == fingerprint:
-            cache.current[key] = saved
-            totals["hits"] += 1
-            meter.calls = saved["calls"]
-            meter.skips.update(saved["skips"])
-            return rows, saved["excluded"], {}, meter
-
-    totals["reads"] += 1
-    stats = {"excluded": collections.Counter(), "errors": collections.Counter(), "meter": meter}
-    excluded = stats["excluded"]
-    rows = []
-    try:
-        for row in _read_file(file, runtime, stats, blocked, projects):
-            body, reason = _clean(row, runtime)
-            if reason:
-                excluded[reason] += 1
-                continue
-            try:
-                moment = stamp(row.get("ts"), zone)
-            except INVALID:
-                excluded["missing_or_invalid_date"] += 1
-                continue
-            if moment > cutoff:
-                excluded["after_cutoff"] += 1
-                continue
-            if moment.year != year:
-                excluded["other_year"] += 1
-                continue
-            sid = str(row.get("session") or file.stem)
-            rows.append((moment, sid, body, row.get("project"), row.get("line"), row.get("_legacy_path")))
-    except INVALID + (ImportError, KeyError) as ex:
-        stats["errors"][type(ex).__name__] += 1
-    if not rows and not meter.calls:
-        excluded["sources_no_matching_inputs"] += 1
-    # A file that changes session eligibility or contains future timestamps must
-    # be re-read. DB metadata and the OpenClaw session registry are never cached.
-    if (fingerprint and not meter.skips["future"] and not stats["errors"] and not excluded["machine_session"]
-            and not excluded["after_cutoff"] and not excluded["missing_or_invalid_date"]
-            and source_id(file) == fingerprint):
-        cache.current[key] = {"stat": fingerprint, "excluded": excluded, "calls": meter.calls, "skips": meter.skips,
-                              "rows": [[d.isoformat(), sid, body, p, line]
-                                       for d, sid, body, p, line, _ in rows]}
-    return rows, excluded, stats["errors"], meter
-
-
-def _runtime(task):
-    runtime, sources, year, zone, cutoff, device, root, version = task
-    # A DB or session registry can block an entire session in another source.
-    # Resolve these relationships only after all sources of this runtime ran.
-    blocked, projects = set(), {}
-    cache = HistoryCache(root, device, runtime, version) if root else None
-    totals = collections.Counter(hits=0, reads=0)
-    batches = []
-    for n, stats, files in sources:
-        values = []
-        calls = []
-        stats["usage_skipped"] = collections.Counter()
-        for file in files:
-            rows, excluded, errors, meter = _file_rows(file, runtime, year, zone, cutoff, blocked,
-                                                projects, cache, totals)
-            calls.extend(meter.calls)
-            stats["usage_skipped"].update(meter.skips)
-            stats["excluded"].update(excluded)
-            stats["errors"].update(errors)
-            if rows:
-                values.append((str(file), rows))
-        batches.append((n, stats, values, calls))
-    result = []
-    for n, stats, values, calls in batches:
-        stats["_usage"] = [call for sid, call in calls if sid not in blocked]
-        stats["usage_records"] = len(stats["_usage"])
-        accepted = []
-        for file, rows in values:
-            for moment, sid, body, project, line, legacy in rows:
-                if sid in blocked:
-                    stats["excluded"]["machine_session"] += 1
-                    if cache:
-                        cache.current.pop(file, None)
-                    continue
-                accepted.append((moment, runtime, sid, body, project or projects.get(sid) or "",
-                                 stats, file, line, legacy))
-        result.append((n, stats, accepted))
-    if cache:
-        cache.save()
-    return result, totals
-
-
-def _workers(groups, requested):
-    active = [files for sources in groups.values() for _, _, files in sources if files]
-    count = sum(any(files for _, _, files in items) for items in groups.values())
-    if requested:
-        return max(1, min(requested, count))
-    # Starting interpreters can be slower than scanning a few small exports.
-    if count < 2:
-        return 1
-    if sum(map(len, active)) < 64:
+        errors["unauthorized_or_link"] += 1
+    else:
+        stats = {"excluded": excluded, "errors": errors, "meter": meter}
         try:
-            if sum(f.stat().st_size for files in active for f in files) < 2**21:
+            for row in _read_file(file, runtime, stats, blocked, projects):
+                body, reason = _clean(row, runtime)
+                if reason:
+                    excluded[reason] += 1
+                    continue
+                try:
+                    moment = stamp(row.get("ts"), zone)
+                except INVALID:
+                    excluded["missing_or_invalid_date"] += 1
+                    continue
+                if moment > cutoff:
+                    excluded["after_cutoff"] += 1
+                    continue
+                if moment.year != year:
+                    excluded["other_year"] += 1
+                    continue
+                found.append([moment.isoformat(), str(row.get("session") or file.stem), body, row.get("project"),
+                              row.get("line"), row.get("_legacy_path")])
+        except INVALID + (ImportError, KeyError) as ex:
+            errors[type(ex).__name__] += 1
+    calls = meter.calls
+    if not found and not calls:
+        excluded["sources_no_matching_inputs"] += 1
+    # Future timestamps become valid later. Never cache a file that changed while it was read.
+    keep = (mark and not errors and not meter.skips["future"] and not excluded["after_cutoff"]
+            and not excluded["missing_or_invalid_date"] and source_id(file) == mark)
+    return dict(stat=mark if keep else None, rows=found, calls=calls, excluded=excluded, errors=errors,
+                skips=meter.skips, blocked=blocked, projects=projects)
+
+
+def _workers(tasks, requested):
+    if requested:
+        return max(1, min(requested, len(tasks)))
+    # Starting interpreters can be slower than scanning a few small exports.
+    if len(tasks) < 2:
+        return 1
+    if len(tasks) < 64:
+        try:
+            if sum(task[0].stat().st_size for task in tasks) < 2**21:
                 return 1
         except OSError:
             return 1
-    return min(count, os.cpu_count() or 1, 4)
+    return min(len(tasks), os.cpu_count() or 1, 4)
+
+
+def _size(task):
+    try:
+        return task[0].stat().st_size
+    except OSError:
+        return 0
+
+
+def _scan_all(tasks, jobs):
+    """Large files first, so that no worker is left alone with one at the end."""
+    order = sorted(range(len(tasks)), key=lambda i: -_size(tasks[i]))
+    if jobs > 1:
+        from concurrent.futures import ProcessPoolExecutor
+        from concurrent.futures.process import BrokenProcessPool
+        try:
+            with ProcessPoolExecutor(max_workers=jobs) as pool:
+                return dict(zip(order, pool.map(scan, [tasks[i] for i in order]))), jobs
+        except (BrokenProcessPool, PermissionError, NotImplementedError):
+            pass
+    return {i: scan(tasks[i]) for i in order}, 1
 
 
 def gather(args, zone, sources, origins=None, usage=None):
@@ -563,49 +617,90 @@ def gather(args, zone, sources, origins=None, usage=None):
     if root:
         root = private_directory(root, nested_file)
     version = signature(args.year, args.tz) if root else None
-    groups = collections.defaultdict(list)
-    for i, (label, path) in enumerate(sources):
+    caches, batches, tasks = {}, [], []
+    for label, path in sources:
         runtime = canon(label)
-        stats = dict(runtime=runtime, files=0, accepted=0, excluded=collections.Counter(), errors=collections.Counter())
+        stats = dict(runtime=runtime, files=0, accepted=0, excluded=collections.Counter(),
+                     errors=collections.Counter(), usage_skipped=collections.Counter())
         try:
             files = _source_files(path, runtime, not args.source, stats)
         except INVALID + (ImportError, KeyError) as ex:
             stats["errors"][type(ex).__name__] += 1
             files = []
         stats["files"] = len(files)
-        groups[runtime].append((i, stats, files))
+        if root and runtime not in caches:
+            caches[runtime] = HistoryCache(root, args.device, runtime, version)
+        batch = []
+        for file in files:
+            mark = source_id(file) if root and not nested_file(file) else None
+            saved = caches[runtime].previous.get(str(file)) if mark else None
+            if saved and saved["stat"] == mark and all(
+                    dt.datetime.fromisoformat(row[0]) <= cutoff for row in saved["rows"]):
+                batch.append((file, saved, None))
+            else:
+                batch.append((file, None, len(tasks)))
+                tasks.append((file, runtime, args.year, zone, cutoff, mark))
+        batches.append((path, stats, batch))
+    jobs = _workers(tasks, getattr(args, "jobs", None))
+    scanned, jobs = _scan_all(tasks, jobs)
+    totals = dict(hits=sum(len(batch) for _, _, batch in batches) - len(tasks), reads=len(tasks))
 
-    jobs = _workers(groups, getattr(args, "jobs", None))
-    tasks = [(name, items, args.year, zone, cutoff, args.device, root, version)
-             for name, items in groups.items()]
-    if jobs > 1:
-        from concurrent.futures import ProcessPoolExecutor
-        from concurrent.futures.process import BrokenProcessPool
-        try:
-            with ProcessPoolExecutor(max_workers=jobs) as pool:
-                completed = list(pool.map(_runtime, tasks))
-        except (BrokenProcessPool, PermissionError, NotImplementedError):
-            jobs = 1
-    if jobs == 1:
-        completed = list(map(_runtime, tasks))
-    parts, totals = [], collections.Counter(hits=0, reads=0)
-    for part, counts in completed:
-        parts.extend(part)
-        totals.update(counts)
-    # Restore original --source order before the stable chronological sort.
-    parts.sort(key=lambda item: item[0])
-    stats_list = [stats for _, stats, _ in parts]
-    for stats in stats_list:
-        calls = stats.pop("_usage")
-        if usage is not None:
+    # A database or session registry can block an entire session in another file.
+    # Resolve these relationships only after every file has been read.
+    blocked, projects = collections.defaultdict(dict), collections.defaultdict(dict)
+    for _, stats, batch in batches:
+        for i, (file, saved, task) in enumerate(batch):
+            found = saved or scanned[task]
+            batch[i] = file, found
+            blocked[stats["runtime"]].update(found["blocked"])
+            projects[stats["runtime"]].update(found["projects"])
+    result = []
+    for path, stats, batch in batches:
+        runtime = stats["runtime"]
+        calls, unread = [], [str(path)] if set(stats["errors"]) - {"missing"} else []
+        for file, found in batch:
+            stats["excluded"].update(found["excluded"])
+            stats["errors"].update(found["errors"])
+            stats["usage_skipped"].update(found["skips"])
+            if set(found["errors"]) - {"unsupported_sqlite"}:
+                unread.append(str(file))
+            for sid, call in found["calls"]:
+                scope = blocked[runtime].get(sid)
+                if scope and not (isinstance(call[-1], dict) and call[-1].get("scope")):
+                    extra = call[-1] if isinstance(call[-1], dict) else {}
+                    call = [v for v in call if not isinstance(v, dict)] + [dict(extra, scope=scope)]
+                calls.append(call)
+            reuse = found["stat"]
+            for when, sid, body, project, line, legacy in found["rows"]:
+                if sid in blocked[runtime]:
+                    stats["excluded"]["machine_session"] += 1
+                    reuse = None
+                    continue
+                result.append((dt.datetime.fromisoformat(when), runtime, sid, body,
+                               project or projects[runtime].get(sid) or "", stats, str(file), line, legacy))
+            if root and reuse:
+                caches[runtime].current[str(file)] = found
+        saved = path.expanduser()/"stats-cache.json"
+        if runtime == "Claude Code" and saved.is_file() and not nested_file(saved.absolute()):
+            try:
+                extra, stats["daily_totals"] = recover(saved.parent, calls, args.year, zone, cutoff, args.device)
+                calls += extra
+            except INVALID + (KeyError, AttributeError):
+                stats["errors"]["unreadable_daily_totals"] += 1
+        stats["usage_records"] = len(calls)
+        stats["unread_files"] = len(unread)
+        if usage is not None and runtime in SOURCES:
             usage.extend(calls)
-    result = [row for _, _, batch in parts for row in batch]
+            usage.extend({"unread": digest([args.device, name])} for name in unread)
+    for cache in caches.values():
+        cache.save()
+    stats_list = [stats for _, stats, _ in batches]
     events, seen = [], {}
     # Only report aggregate hints. Repetition alone is never proof of automation.
     repeats = {}
     for moment, rt, sid, body, project, stat, file, line, legacy in sorted(result, key=lambda e:e[0]):
         uid = hashlib.sha256((rt + "\0" + sid).encode()).hexdigest()[:24]
-        key = (uid, body)
+        key = (uid, "".join(body.split()))
         last_seen = seen.get(key)
         if last_seen:
             old, previous = last_seen
@@ -635,6 +730,9 @@ def gather(args, zone, sources, origins=None, usage=None):
                             "Heuristics may miss automated or copied messages. External OpenClaw senders are excluded.",
                             "Near-identical input in a session is deduplicated within 0.5 s, or 2 s across files.",
                             "Check source counts. A discovered location may yield no compatible conversations."])
+    if usage is not None:
+        # The Tokscale cache covers every assistant. A chosen --source must not reveal the others.
+        coverage["usage"] = describe(usage, events, args.year, zone, cutoff, not args.source)
     return events, coverage
 
 
@@ -663,7 +761,7 @@ def main():
             sources = defaults()
             try:
                 import workbuddy
-                sources.extend(workbuddy.defaults())
+                sources.extend((label, real(path)) for label, path in workbuddy.defaults())
             except ImportError:
                 print("Optional workbuddy.py missing. Only core adapters available.", file=sys.stderr)
         if nested_file(args.out.absolute()):
