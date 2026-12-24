@@ -35,7 +35,7 @@ def signature(year, tz):
         if os.name == "posix" and Path("/etc/localtime").is_file():
             local.append(_stat(Path("/etc/localtime").stat()))
     parser = hashlib.sha256()
-    for name in ("history_cache.py", "collect.py", "workbuddy.py", "clawdb.py"):
+    for name in ("history_cache.py", "collect.py", "workbuddy.py", "clawdb.py", "usage.py", "usage_sources.py"):
         path = Path(__file__).with_name(name)
         if path.is_file():
             parser.update(path.read_bytes())

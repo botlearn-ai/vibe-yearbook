@@ -96,7 +96,7 @@ def notice_reason(text):
 
 
 def _extract(raw, created_at, sid, excluded=None):
-    event = json.loads(raw)
+    event = raw if isinstance(raw, dict) else json.loads(raw)
     if not isinstance(event, dict) or event.get("type") != "message":
         return
     msg = event.get("message")
@@ -133,7 +133,7 @@ def _extract(raw, created_at, sid, excluded=None):
             "runtime": "OpenClaw", "session": sid, "project": "", "text": text.strip()}
 
 
-def read_db(path, excluded=None):
+def read_db(path, excluded=None, meter=None):
     """Yield readable personal events. Report partial coverage after the valid rows."""
     p = Path(path)
     if p.is_symlink() or not p.is_file():
@@ -155,8 +155,9 @@ def read_db(path, excluded=None):
         eligible = [r["session_id"] for r in rows if _personal(r)]
         compressed = "event_zstd" if "event_zstd" in events else "NULL"
         sql = "SELECT event_json, created_at, " + compressed + " FROM transcript_events WHERE session_id=?"
-        if "message_role" in events:
+        if meter is None and "message_role" in events:
             sql += " AND (message_role IS NULL OR message_role='user')"
+        sql += " ORDER BY created_at"
         partial = False
         for sid in eligible:
             for raw, created, blob in db.execute(sql, (sid,)):
@@ -173,7 +174,16 @@ def read_db(path, excluded=None):
                         partial = True
                         continue
                 try:
-                    event = _extract(raw, created, sid, excluded)
+                    record = json.loads(raw)
+                    event = _extract(record, created, sid, excluded)
+                    if meter:
+                        if isinstance(record, dict) and isinstance(record.get("message"), dict):
+                            msg = record["message"]
+                            if not record.get("timestamp") and not msg.get("timestamp"):
+                                record["timestamp"] = created
+                            blocked = (msg.get("role") == "user" and not event
+                                       or automation_reason(record) or automation_reason(msg))
+                            meter.observe(record, sid, blocked)
                 except (TypeError, ValueError, RecursionError, OverflowError, OSError):
                     partial = True
                     continue

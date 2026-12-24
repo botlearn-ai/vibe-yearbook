@@ -12,14 +12,24 @@ import sqlite3
 import sys
 from contextlib import closing
 from pathlib import Path
+from usage import Meter, NATIVE
 from clawdb import automation_reason, notice_reason, read_db
 from history_cache import HistoryCache, private_directory, signature, source_id
 
-ALIASES = {"cc": "Claude Code", "claude": "Claude Code", "claudecode": "Claude Code",
+ALIASES = {"kimi": "Kimi Code", "kimicli": "Kimi Code", "kimicode": "Kimi Code",
+           "cc": "Claude Code", "claude": "Claude Code", "claudecode": "Claude Code",
            "codex": "Codex", "openclaw": "OpenClaw", "pi": "Pi", "gemini": "Gemini CLI",
            "geminicli": "Gemini CLI", "workbuddy": "WorkBuddy", "opencode": "OpenCode",
            "cursor": "Cursor", "qoder": "Qoder"}
-SPECIAL = {"WorkBuddy", "OpenCode", "Cursor", "Qoder"}
+ALIASES.update({re.sub(r"[ _-]", "", name.lower()): name for name in NATIVE})
+ALIASES.update(copilot="GitHub Copilot", qodercn="Qoder", qwen="Qwen Code", roo="Roo Code",
+               kilo="Kilo CLI", micode="MiMo Code", antigravity="Antigravity CLI")
+SPECIAL = {"WorkBuddy", "CodeBuddy", "OpenCode", "Cursor", "Qoder", "GitHub Copilot", "Kilo CLI", "MiMo Code"}
+# Only known local transcript layouts, relative to the approved assistant root.
+LAYOUTS = {"Qwen Code": ("*/chats/*.jsonl",), "Junie": ("*/events.jsonl",),
+           "Kiro": ("*.json", "*.jsonl"), "Amp": ("*.json",), "Command Code": ("*/*.jsonl",),
+           "Antigravity CLI": ("*/.system_generated/logs/transcript.jsonl",),
+           **{name: ("*/ui_messages.json",) for name in ("Cline", "Roo Code", "Kilo Code")}}
 SQL = {".db", ".sqlite", ".sqlite3"}
 INVALID = (OSError, ValueError, TypeError, OverflowError, RecursionError, sqlite3.Error)
 MACHINE = re.compile(
@@ -104,7 +114,7 @@ def paths(root, runtime, auto, stats):
     allowed = {
         "Codex": ("sessions", "archived_sessions", "sqlite"),
         "Claude Code": ("projects",), "OpenClaw": ("agents",),
-        "Gemini CLI": ("tmp",), "Pi": ("sessions",)}
+        "Kimi Code": ("sessions",), "Gemini CLI": ("tmp",), "Pi": ("sessions",)}
     def error(ex):
         stats["errors"][type(ex).__name__] += 1
     for top, dirs, files in os.walk(root, onerror=error, followlinks=False):
@@ -126,6 +136,9 @@ def paths(root, runtime, auto, stats):
             if restricted(p) or not p.is_file() or name.startswith(("agent-", "subagent-")):
                 continue
             if auto:
+                if runtime == "Kimi Code" and (name != "wire.jsonl" or not (
+                        len(parts) == 3 or (len(parts) == 5 and parts[3] == "agents"))):
+                    continue
                 if runtime == "Codex":
                     if parts and parts[0] in ("sessions", "archived_sessions") and ".jsonl" not in name:
                         continue
@@ -213,13 +226,27 @@ def records(path, runtime, stats, blocked, projects):
     ids = ("sessionId", "session_id", "threadId", "thread_id", "session", "conversation_id", "conversationId")
     times = ("timestamp", "ts", "created_at", "createdAt", "time", "create_time", "created_at_ms", "date")
     sid, project = path.stem, ""
+    if path.name in ("ui_messages.json", "events.jsonl"):
+        sid = path.parent.name
+    if runtime == "Antigravity CLI" and path.name == "transcript.jsonl":
+        sid = path.parent.parent.parent.name
+    if runtime == "Kimi Code" and path.name == "wire.jsonl":
+        sid = path.parent.name
+        if path.parent.parent.name == "agents":
+            sid = path.parent.parent.parent.name + ":" + sid
     def unpack(r, session, project):
         if not isinstance(r, dict):
             return
         typ = r.get("type")
         session = first(r, ids) or session
         project = r.get("cwd") or r.get("project") or project
+        msg = obj(r.get("message")) or r
         if runtime == "OpenClaw":
+            blocked_turn = (automation_reason(r) or automation_reason(msg) or automated(r)
+                            or automated(msg) or external(r) or external(msg))
+            if msg.get("role") == "user":
+                blocked_turn = blocked_turn or not clean({"text": msg.get("content", msg.get("text"))}, runtime)
+            stats["meter"].observe(r, session, bool(blocked_turn))
             reason = automation_reason(r)
             if reason:
                 stats["excluded"][reason] += 1
@@ -236,7 +263,6 @@ def records(path, runtime, stats, blocked, projects):
             for node in r["mapping"].values():
                 yield from unpack(obj(node).get("message"), first(r, ids) or r.get("id") or session, project)
             return
-        msg = obj(r.get("message")) or r
         if typ in ("event_msg", "response_item"):
             msg = obj(r.get("payload"))
         if msg is not r:
@@ -244,6 +270,10 @@ def records(path, runtime, stats, blocked, projects):
             if reason or automated(msg):
                 stats["excluded"][reason or "machine_or_delegated"] += 1
                 return
+        if runtime != "OpenClaw":
+            stats["meter"].observe(r, session)
+        if runtime == "Kimi Code" and msg.get("type") == "TurnBegin":
+            msg = {"role": "user", "content": obj(msg.get("payload")).get("user_input")}
         when = first(r, times) or first(msg, times)
         role = msg.get("role") or obj(msg.get("author")).get("role") or r.get("role")
         if role and str(role).lower() not in ("user", "human"):
@@ -335,6 +365,7 @@ def defaults():
     h = Path.home()
     base = [("Claude Code", Path(os.getenv("CLAUDE_CONFIG_DIR") or h/".claude")),
             ("Codex", Path(os.getenv("CODEX_HOME") or h/".codex")),
+            ("Kimi Code", h/".kimi"), ("Kimi Code", h/".kimi-code"),
             ("Gemini CLI", h/".gemini"), ("Pi", h/".pi"/"agent"),
             ("OpenClaw", Path(os.getenv("OPENCLAW_STATE_DIR") or h/".openclaw"))]
     return base
@@ -383,6 +414,12 @@ def _source_files(path, runtime, auto, stats):
     if not path.exists():
         stats["errors"]["missing"] += 1
         return []
+    if auto and runtime == "Cline" and path.name == "sessions":
+        return sorted(f for f in path.glob("*/*.messages.json")
+                      if f.is_file() and not nested_file(f) and not restricted(f))
+    if auto and runtime in LAYOUTS and path.is_dir():
+        return sorted(f for pattern in LAYOUTS[runtime] for f in path.glob(pattern)
+                      if not nested_file(f) and not restricted(f) and f.is_file())
     if runtime in SPECIAL:
         from workbuddy import source_files
         return list(source_files(runtime, path))
@@ -391,12 +428,12 @@ def _source_files(path, runtime, auto, stats):
 
 
 def _read_file(file, runtime, stats, blocked, projects):
-    if runtime in SPECIAL:
+    if runtime in SPECIAL or (runtime == "Kiro" and file.suffix.lower() in SQL):
         from workbuddy import read_file
         yield from read_file(runtime, file, stats)
     elif file.suffix.lower() in SQL:
         if runtime == "OpenClaw":
-            yield from read_db(file, stats["excluded"])
+            yield from read_db(file, stats["excluded"], stats["meter"])
         elif runtime == "Codex":
             yield from codex_db(file, blocked, projects, stats)
         else:
@@ -406,9 +443,10 @@ def _read_file(file, runtime, stats, blocked, projects):
 
 
 def _file_rows(file, runtime, year, zone, cutoff, blocked, projects, cache, totals):
+    meter = Meter(runtime, stamp, year, zone, cutoff)
     if nested_file(file):
         totals["reads"] += 1
-        return [], {}, {"unauthorized_or_link": 1}
+        return [], {}, {"unauthorized_or_link": 1}, meter
     fingerprint = source_id(file) if cache else None
     key = str(file)
     saved = cache.previous.get(key) if fingerprint else None
@@ -418,10 +456,12 @@ def _file_rows(file, runtime, year, zone, cutoff, blocked, projects, cache, tota
         if all(row[0] <= cutoff for row in rows) and source_id(file) == fingerprint:
             cache.current[key] = saved
             totals["hits"] += 1
-            return rows, saved["excluded"], {}
+            meter.calls = saved["calls"]
+            meter.skips.update(saved["skips"])
+            return rows, saved["excluded"], {}, meter
 
     totals["reads"] += 1
-    stats = {"excluded": collections.Counter(), "errors": collections.Counter()}
+    stats = {"excluded": collections.Counter(), "errors": collections.Counter(), "meter": meter}
     excluded = stats["excluded"]
     rows = []
     try:
@@ -445,17 +485,17 @@ def _file_rows(file, runtime, year, zone, cutoff, blocked, projects, cache, tota
             rows.append((moment, sid, body, row.get("project"), row.get("line"), row.get("_legacy_path")))
     except INVALID + (ImportError, KeyError) as ex:
         stats["errors"][type(ex).__name__] += 1
-    if not rows:
+    if not rows and not meter.calls:
         excluded["sources_no_matching_inputs"] += 1
     # A file that changes session eligibility or contains future timestamps must
     # be re-read. DB metadata and the OpenClaw session registry are never cached.
-    if (fingerprint and not stats["errors"] and not excluded["machine_session"]
+    if (fingerprint and not meter.skips["future"] and not stats["errors"] and not excluded["machine_session"]
             and not excluded["after_cutoff"] and not excluded["missing_or_invalid_date"]
             and source_id(file) == fingerprint):
-        cache.current[key] = {"stat": fingerprint, "excluded": excluded,
+        cache.current[key] = {"stat": fingerprint, "excluded": excluded, "calls": meter.calls, "skips": meter.skips,
                               "rows": [[d.isoformat(), sid, body, p, line]
                                        for d, sid, body, p, line, _ in rows]}
-    return rows, excluded, stats["errors"]
+    return rows, excluded, stats["errors"], meter
 
 
 def _runtime(task):
@@ -468,16 +508,22 @@ def _runtime(task):
     batches = []
     for n, stats, files in sources:
         values = []
+        calls = []
+        stats["usage_skipped"] = collections.Counter()
         for file in files:
-            rows, excluded, errors = _file_rows(file, runtime, year, zone, cutoff, blocked,
+            rows, excluded, errors, meter = _file_rows(file, runtime, year, zone, cutoff, blocked,
                                                 projects, cache, totals)
+            calls.extend(meter.calls)
+            stats["usage_skipped"].update(meter.skips)
             stats["excluded"].update(excluded)
             stats["errors"].update(errors)
             if rows:
                 values.append((str(file), rows))
-        batches.append((n, stats, values))
+        batches.append((n, stats, values, calls))
     result = []
-    for n, stats, values in batches:
+    for n, stats, values, calls in batches:
+        stats["_usage"] = [call for sid, call in calls if sid not in blocked]
+        stats["usage_records"] = len(stats["_usage"])
         accepted = []
         for file, rows in values:
             for moment, sid, body, project, line, legacy in rows:
@@ -511,7 +557,7 @@ def _workers(groups, requested):
     return min(count, os.cpu_count() or 1, 4)
 
 
-def gather(args, zone, sources, origins=None):
+def gather(args, zone, sources, origins=None, usage=None):
     cutoff = dt.datetime.now(dt.timezone.utc)
     root = getattr(args, "cache", None)
     if root:
@@ -549,6 +595,10 @@ def gather(args, zone, sources, origins=None):
     # Restore original --source order before the stable chronological sort.
     parts.sort(key=lambda item: item[0])
     stats_list = [stats for _, stats, _ in parts]
+    for stats in stats_list:
+        calls = stats.pop("_usage")
+        if usage is not None:
+            usage.extend(calls)
     result = [row for _, _, batch in parts for row in batch]
     events, seen = [], {}
     # Only report aggregate hints. Repetition alone is never proof of automation.
@@ -622,15 +672,20 @@ def main():
         output = args.out/"events.jsonl"
         details = args.out/"coverage.json"
         locations = args.out/"origins.jsonl"
-        if any(p.exists() or p.is_symlink() for p in (output, details, locations)):
+        usage_file = args.out/"usage.jsonl"
+        if any(p.exists() or p.is_symlink() for p in (output, details, locations, usage_file)):
             parser.error("Output exists. Choose another working directory.")
         origins = []
-        events, coverage = gather(args, zone, sources, origins)
+        calls = []
+        events, coverage = gather(args, zone, sources, origins, calls)
         def private(path, flags):
             return os.open(path, flags, 0o600)
         with open(output, "x", encoding="utf-8", opener=private) as stream:
             for event in events:
                 stream.write(json.dumps(event, ensure_ascii=False) + "\n")
+        with open(usage_file, "x", encoding="utf-8", opener=private) as stream:
+            for call in calls:
+                stream.write(json.dumps(call) + "\n")
         with open(locations, "x", encoding="utf-8", opener=private) as stream:
             for origin in origins:
                 stream.write(json.dumps(origin) + "\n")

@@ -12,6 +12,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 import re
 import sys
+import usage
 from analyze import KNOWN
 from music import mp3_payload
 
@@ -62,8 +63,11 @@ def validate_stats(s):
     for m in range(12):
         expected = sum(n for i, n in enumerate(ds) if (start + dt.timedelta(i)).month == m+1)
         require(sum(row[m] for row in mm.values()) == expected, "月份分项不符")
-    return {k: s[k] for k in ("year", "messages", "activeDays", "days", "sessions",
+    result = {k: s[k] for k in ("year", "messages", "activeDays", "days", "sessions",
                               "devices", "runtimes", "monthly", "first", "last")}
+    if "tokens" in s:
+        result["tokens"] = usage.public(s["tokens"], year)
+    return result
 
 
 def field(d, key, cap, optional=False):
@@ -558,6 +562,30 @@ def atlas_template(template, first_work, scenes, epithet=None):
     return template.replace("__ATLAS_PICTURE__", picture)
 
 
+def token_page(tokens):
+    total = tokens["total"]
+    agents = sorted(tokens["agents"].items(), key=lambda item: (-item[1], item[0]))
+    if len(agents) > 5:
+        agents = agents[:4] + [("其余助手", sum(n for _, n in agents[4:]))]
+    shares = []
+    for name, value in agents:
+        pct = 100 * value / total
+        share = "<0.1%" if pct < 0.1 else f"{pct:.1f}%"
+        shares.append(f"{name} {share}")
+    day = dt.date.fromisoformat(tokens["peakDay"])
+    imported = tokens.get("source") == "tokscale"
+    note = "仅统计有用量记录的调用，含缓存，不代表账单。"
+    if imported:
+        note = "按 Tokscale 导出日期汇总，可能包含估算值，不代表账单。"
+    elif tokens.get("workbuddySummary"):
+        note = "含 WorkBuddy 旧版汇总，按最后更新时间计入，不代表账单。"
+    return dict(scene="assistant", art="stat", tokenChart=True, section="模型用量",
+                title="Tokscale 导出的 Token" if imported else "本地记录中的 Token", items=[dict(name="Token", value=f"{total:,}")],
+                body=f"{day.month} 月 {day.day} 日用量最高，记录了 {tokens['peak']:,} 个 Token。"
+                     + "按用量占比，" + "，".join(shares) + "。",
+                quote=note, shareDefault=False)
+
+
 def assemble(path, stats, story, music=None, first_work=None, *, require_work=False):
     template = path.read_text(encoding="utf-8-sig")
     if path == ASSETS / "atlas.html":
@@ -566,6 +594,14 @@ def assemble(path, stats, story, music=None, first_work=None, *, require_work=Fa
                 "请先用 scripts/find_work.py 在获准的项目目录查找首件作品，核实截图后加 --first-work WORK/first.png。"
                 "确实无图才用 --no-first-work unavailable、private 或 nonvisual。")
         chapters = [dict(c, scene=atlas_scene(c, i, first_work)) for i, c in enumerate(content)]
+        if stats.get("tokens"):
+            # Some older drafts put an outlook after the award. Keep the closing pair together.
+            award = next((c for c in chapters if c["scene"] == "epithet"), None)
+            if award is not None:
+                chapters.remove(award)
+            chapters.append(token_page(stats["tokens"]))
+            if award is not None:
+                chapters.append(award)
         for chapter in chapters:
             if chapter["scene"] in ATLAS_BOARDS:
                 chapter["board"] = ATLAS_BOARDS[chapter["scene"]]

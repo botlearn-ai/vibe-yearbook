@@ -1,0 +1,183 @@
+"""Only synthetic assistant events, no access to user profiles."""
+import json
+from pathlib import Path
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import unittest
+from datetime import datetime, timezone
+from contextlib import closing
+
+SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
+sys.path.insert(0, str(SCRIPTS))
+import collect
+import render
+import usage
+
+TS = "2025-03-01T03:00:00Z"
+
+
+def snapshot(total, last=None):
+    info = {"total_token_usage": {"total_tokens": total}}
+    if last:
+        info["last_token_usage"] = dict(input_tokens=last-1, output_tokens=1,
+                                        cached_input_tokens=3, reasoning_output_tokens=1)
+    return dict(timestamp=TS, type="event_msg", payload=dict(type="token_count", info=info))
+
+
+class UsageTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve()
+
+    def write(self, file, *rows):
+        (self.root / file).write_text("".join(json.dumps(r)+"\n" for r in rows))
+
+    def prepare(self, *args, work="work"):
+        cmd = [sys.executable, "-B", SCRIPTS/"prepare.py", "--year", "2025", "--work", work,
+               "--tz=+08:00", *args]
+        proc = subprocess.run(cmd, cwd=self.root, capture_output=True, timeout=30)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        return json.loads((self.root/work/"analysis/stats.json").read_bytes())
+
+    def test_five_adapters_cache_and_device_copies(self):
+        self.write("codex.jsonl", dict(type="session_meta", payload=dict(id="private-id")),
+                   snapshot(900, 10), snapshot(900, 10), snapshot(915), snapshot(0))
+        self.write("cc.jsonl", *(dict(timestamp=TS, requestId="private-id",
+                                      message=dict(role="assistant", id="private-message",
+                                                   usage=dict(input_tokens=30, output_tokens=n,
+                                                              cache_read_input_tokens=8,
+                                                              cache_creation_input_tokens=2)))
+                                 for n in (2, 5)))
+        self.write("wire.jsonl", dict(timestamp=TS, message=dict(type="TurnBegin", payload=dict(user_input="Hi"))),
+                   dict(timestamp=TS, message=dict(type="StatusUpdate",
+                        payload=dict(token_usage=dict(input_other=3, output=6, input_cache_read=1)))),
+                   dict(time=1740798000000, type="usage.record", usageScope="turn", usage=dict(inputOther=20)),
+                   dict(time=1740798000000, type="usage.record", usageScope="session", usage=dict(inputOther=900)))
+        self.write("chat.json", dict(sessionId="test", messages=[
+            dict(type="gemini", timestamp=TS, tokens=dict(input=90, output=8, cached=60, thoughts=2, total=100))]))
+        self.write("oc.jsonl", dict(timestamp=TS, type="message", id="evt",
+                   message=dict(role="assistant", usage=dict(input=4, output=6, cacheRead=20, cacheWrite=5))))
+        flags = ["--jobs", "2"]
+        for src in ("cc=cc.jsonl", "codex=codex.jsonl", "kimi=wire.jsonl", "gemini=chat.json", "openclaw=oc.jsonl"):
+            flags += ["--source", src]
+        stats = self.prepare(*flags)
+        self.assertEqual(stats["messages"], 1)
+        tokens = stats["tokens"]
+        self.assertEqual(tokens["agents"], {"Codex": 25, "Claude Code": 45, "Kimi Code": 30,
+                                            "Gemini CLI": 100, "OpenClaw": 35})
+        self.assertEqual(tokens["total"], 235)
+        self.assertEqual(tokens["monthly"][2], 235)
+        self.assertEqual(tokens["peakDay"], "2025-03-01")
+        self.assertEqual(self.prepare(*flags), stats)
+        sidecar = self.root/"work/local/usage.jsonl"
+        self.assertNotIn("private", sidecar.read_text())
+        self.assertNotIn("Hi", sidecar.read_text())
+        self.assertNotIn("private", json.dumps(stats))
+        args = ("--inputs", "work/local/events.jsonl")
+        self.assertNotIn("tokens", self.prepare(*args, work="merged"))
+        self.assertEqual(self.prepare(*args, "--usage", sidecar, "--usage", sidecar, work="merged"), stats)
+        sidecar.write_text("")
+        self.assertNotIn("tokens", self.prepare(*args, "--usage", sidecar, work="merged"))
+
+    def test_openclaw_cross_store_and_background_turn(self):
+        rows = [dict(type="message", id=str(i), timestamp=TS, message=msg) for i, msg in enumerate([
+            dict(role="user", content="Read HEARTBEAT.md if it exists"),
+            dict(role="assistant", usage=dict(totalTokens=999)),
+            dict(role="user", content="Hello"),
+            dict(role="assistant", usage=dict(totalTokens=42)),
+            dict(role="assistant", idempotencyKey="codex-app-server:thread:turn:assistant",
+                 usage=dict(totalTokens=200)),
+            dict(role="assistant", model="delivery-mirror", usage=dict(totalTokens=100))])]
+        self.write("s.jsonl", *rows)
+        with closing(sqlite3.connect(self.root/"oc.db")) as db:
+            db.execute("CREATE TABLE session_windows(session_id, session_key)")
+            db.execute("INSERT INTO session_windows VALUES ('s', 'agent:main:main')")
+            db.execute("CREATE TABLE transcript_events(session_id, event_json, created_at, message_role)")
+            db.executemany("INSERT INTO transcript_events VALUES ('s',?,?,?)",
+                           [(json.dumps(r), TS, r["message"]["role"]) for r in rows])
+            db.commit()
+        flags = ("--source", "openclaw=oc.db")
+        self.assertEqual(self.prepare(*flags)["tokens"]["total"], 42)
+        stats = self.prepare(*flags, "--source", "openclaw=s.jsonl")
+        self.assertEqual(stats["tokens"]["total"], 42)
+        self.assertEqual(stats["messages"], 1)
+
+    def test_cross_year_and_invalid_counts(self):
+        meter = usage.Meter("Codex", collect.stamp, 2025, timezone.utc, datetime(2026,1,1,tzinfo=timezone.utc))
+        meter.observe(dict(snapshot(800), timestamp="2024-12-31T23:59:00Z"), "a")
+        meter.observe(snapshot(820), "a")
+        meter.observe(snapshot(900), "b")
+        meter.observe(snapshot(12), "b")
+        for n in (True, -1, 0.25, 2**60):
+            meter.observe(snapshot(n), "a")
+        self.assertEqual([r[-1] for _, r in meter.calls], [20])
+        self.assertEqual(meter.skips["invalid"], 4)
+
+    def test_codex_response_and_snapshot(self):
+        response = dict(type="token_usage_record", timestamp=TS,
+                        payload=dict(response_id="resp1", usage=dict(total_tokens=10)))
+        for pair in ((response, snapshot(100, 10)), (snapshot(100, 10), response)):
+            meter = usage.Meter("Codex", collect.stamp, 2025, timezone.utc, datetime(2026,1,1,tzinfo=timezone.utc))
+            for row in (*pair, response, snapshot(110, 10)):
+                meter.observe(row, "s")
+            self.assertEqual(sum(r[-1] for _, r in meter.calls), 20)
+
+    def test_cache_subtotals_and_delayed_snapshot(self):
+        meter = usage.Meter("Claude Code", collect.stamp, 2025, timezone.utc, datetime(2026,1,1,tzinfo=timezone.utc))
+        counters = dict(input_tokens=3, output_tokens=4, cache_creation=dict(ephemeral_5m_input_tokens=7,
+                                                                            ephemeral_1h_input_tokens=8))
+        for i in range(2):
+            meter.observe(dict(type="assistant", timestamp=TS, message=dict(id=str(i), usage=counters)), "s")
+            counters["cache_creation_input_tokens"] = 15
+        self.assertEqual([r[-1] for _, r in meter.calls], [22, 22])
+        meter = usage.Meter("Codex", collect.stamp, 2025, timezone.utc, datetime(2026,1,1,tzinfo=timezone.utc))
+        meter.observe(dict(type="token_usage_record", timestamp=TS,
+                           payload=dict(response_id="response", usage=dict(input_tokens=15, output_tokens=1))), "s")
+        meter.observe(dict(type="event_msg", payload=dict(type="task_complete")), "s")
+        meter.observe(dict(snapshot(200, 16), timestamp="2025-03-01T03:01:01Z"), "s")
+        self.assertEqual(len(meter.calls), 1)
+
+    def test_page_is_optional_and_does_not_expose_call_keys(self):
+        examples = SCRIPTS.parent / "examples"
+        stats = json.loads((examples/"persona-stats.json").read_bytes())
+        story = render.validate_story(json.loads((examples/"persona-story.json").read_bytes()), stats["year"])
+        template = render.ASSETS/"atlas.html"
+        html = render.assemble(template, render.validate_stats(stats), story)
+        self.assertNotIn('"tokenChart":true', html)
+        stats["tokens"] = dict(total=9, peakDay="2026-01-01", peak=9, monthly=[9]+[0]*11,
+                               agents={"Claude Code": 9}, private="SECRET-REQUEST")
+        html = render.assemble(template, render.validate_stats(stats), story)
+        self.assertIn('"tokenChart":true', html)
+        self.assertNotIn("SECRET-REQUEST", html)
+
+    def test_token_page_closes_with_award_after_growth_and_outlook(self):
+        examples = SCRIPTS.parent / "examples"
+        stats = json.loads((examples/"show-stats.json").read_bytes())
+        story = render.validate_story(json.loads((examples/"show.json").read_bytes()), stats["year"])
+        tokens = dict(total=9, peakDay="2025-01-05", peak=9, monthly=[9]+[0]*11, agents={"Codex":9})
+
+        def scenes(chapters, data):
+            html = render.assemble(render.ASSETS/"atlas.html", render.validate_stats(data),
+                                   dict(story, chapters=chapters))
+            raw = html.split('<script id="data" type="application/json">')[1].split("</script>")[0]
+            return ["tokens" if c.get("tokenChart") else c["scene"] for c in json.loads(raw)[1]["chapters"]]
+
+        original = story["chapters"]
+        before = scenes(original, stats)
+        self.assertEqual(before[-3:], ["growth", "epithet", "promises"])
+        without = [c for c in original if c["art"] != "epithet"]
+        expected = before[:-3] + ["growth", "promises", "tokens"]
+        self.assertEqual(scenes(without, dict(stats, tokens=tokens)), expected)
+        for pages in (original, without + [original[-2]]):
+            self.assertEqual(scenes(pages, dict(stats, tokens=tokens)), expected + ["epithet"])
+        self.assertEqual(scenes(original, stats), before)
+
+    def test_public_projection(self):
+        tokens = usage.aggregate([["Codex", TS, "a"*32, 12]], 2025, timezone.utc)
+        self.assertEqual(usage.public(dict(tokens, extra="private"), 2025), tokens)
+        for invalid in (dict(total=1), dict(peak=0), dict(agents={"private":12}), dict(peakDay="2024-03-01")):
+            with self.assertRaises(ValueError):
+                usage.public(dict(tokens, **invalid), 2025)

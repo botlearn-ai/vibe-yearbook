@@ -1,4 +1,5 @@
 """Local read-only adapters for collector. Nothing in this module needs the network."""
+import csv
 import datetime as dt
 import json
 import os
@@ -8,7 +9,8 @@ import sqlite3
 import sys
 from contextlib import closing
 
-_NAMES = {"workbuddy": "WorkBuddy", "opencode": "OpenCode", "cursor": "Cursor", "qoder": "Qoder"}
+_NAMES = {"kiro": "Kiro", "workbuddy": "WorkBuddy", "codebuddy": "CodeBuddy", "github copilot": "GitHub Copilot",
+          "kilo cli": "Kilo CLI", "mimo code": "MiMo Code", "opencode": "OpenCode", "cursor": "Cursor", "qoder": "Qoder"}
 
 
 def _link(p):
@@ -41,9 +43,32 @@ def defaults():
     choices = [
         ("WorkBuddy", home / ".workbuddy/projects"),
         ("WorkBuddy", home / ".workbuddy-ai/projects"),
+        ("WorkBuddy", home / ".workbuddy/workbuddy.db"),
+        ("WorkBuddy", home / ".workbuddy-ai/workbuddy.db"),
+        ("MiMo Code", xdg / "mimocode/mimocode.db"),
+        ("CodeBuddy", home / ".codebuddy/projects"),
+        ("Qoder", Path(os.getenv("QODER_CONFIG_DIR") or home / ".qoder") / "projects"),
+        ("Qoder", Path(os.getenv("QODERCN_CONFIG_DIR") or home / ".qoder-cn") / "projects"),
+        ("GitHub Copilot", home / ".copilot/session-store.db"),
+        ("Kilo CLI", xdg / "kilo/kilo.db"),
+        ("Qwen Code", home / ".qwen/projects"),
+        ("Junie", home / ".junie/sessions"),
+        ("Kiro", home / ".kiro/sessions/cli"),
+        ("Command Code", home / ".commandcode/projects"),
+        ("Amp", xdg / "amp/threads"),
+        ("Antigravity CLI", home / ".gemini/antigravity-cli/brain"),
+        ("Antigravity CLI", home / ".gemini/antigravity/brain"),
         ("Cursor", config / "Cursor/User/globalStorage/state.vscdb"),
         ("OpenCode", op / ("opencode.db" if (op / "opencode.db").is_file() else "storage")),
     ]
+    for base in (config / "Code/User/globalStorage", home / ".vscode-server/data/User/globalStorage"):
+        for label, extension in (("Cline", "saoudrizwan.claude-dev"), ("Roo Code", "rooveterinaryinc.roo-cline"),
+                                 ("Kilo Code", "kilocode.kilo-code")):
+            choices.append((label, base / extension / "tasks"))
+    choices.append(("Cline", home / ".cline/data/sessions"))
+    kiro_db = (config if sys.platform == "darwin" else xdg) / "kiro-cli/data.sqlite3"
+    if not (home / ".kiro/sessions/cli").is_dir():
+        choices.append(("Kiro", kiro_db))
     return [(label, p) for label, p in choices if p.exists() and not _link(p)
             and not _link(p.parent)]
 
@@ -126,7 +151,18 @@ def _object(line):
         return None
 
 
+def _measure(stats, row, sid):
+    if not stats or "meter" not in stats or not isinstance(row, dict):
+        return
+    flags = ("isMeta", "isSidechain", "isAutomated", "isAutomation", "synthetic",
+             "isSynthetic", "is_subagent", "isSubagent", "is_cron", "parentAgentId", "automationId")
+    if not any(row.get(k) for k in flags):
+        stats["meter"].observe(row, row.get("sessionId") or row.get("session_id") or sid)
+
+
 def _rows(name, obj, sid, stats):
+    if name == "Cursor" and isinstance(obj, dict) and "usageEventsDisplay" in obj:
+        obj = obj["usageEventsDisplay"]
     project = ""
     if isinstance(obj, dict) and isinstance(obj.get("messages"), list):
         info = obj.get("info") if isinstance(obj.get("info"), dict) else obj
@@ -137,6 +173,7 @@ def _rows(name, obj, sid, stats):
         obj = obj["messages"]
     for row in obj if isinstance(obj, list) else [obj]:
         if isinstance(row, dict):
+            _measure(stats, row, sid)
             event = _event(name, row, sid, project, stats=stats)
             if event:
                 yield event
@@ -155,7 +192,7 @@ def _json_file(name, p, stats):
                     yield dict(event, line=n)
 
 
-def _opencode_db(db, stats):
+def _opencode_db(db, stats, name="OpenCode"):
     # Only user text parts are retained. Filter child sessions where metadata exists.
     session_cols = {r[1] for r in db.execute("PRAGMA table_info(session)")}
     join = "JOIN session s ON s.id=m.session_id" if "id" in session_cols else ""
@@ -165,11 +202,13 @@ def _opencode_db(db, stats):
               FROM message m {join} {root}"""
     for mid, sid, stamp, data, directory in db.execute(sql):
         meta = _object(data)
+        if isinstance(meta, dict) and meta.get("role") == "assistant":
+            _measure(stats, dict(meta, id=mid, timestamp=stamp), sid)
         if not isinstance(meta, dict) or meta.get("role") != "user":
             continue
         parts = [_object(r[0]) for r in db.execute(
             "SELECT data FROM part WHERE message_id=? ORDER BY id", (mid,))]
-        event = _event("OpenCode", {"info": meta, "parts": parts}, sid, directory, stamp, stats)
+        event = _event(name, {"info": meta, "parts": parts}, sid, directory, stamp, stats)
         if event:
             yield event
 
@@ -197,6 +236,8 @@ def _legacy(root, stats):
             if _link(f) or not f.is_file() or not re.fullmatch(r"msg_[A-Za-z0-9_-]+", f.stem):
                 continue
             meta = _object(f.read_bytes())
+            if isinstance(meta, dict) and meta.get("role") == "assistant":
+                _measure(stats, dict(meta, id=f.stem), s.name)
             if not isinstance(meta, dict) or meta.get("role") != "user":
                 continue
             # Only derive paths from actual local filenames, never from values in JSON.
@@ -230,7 +271,7 @@ def source_files(label, path):
         for entry in p.iterdir():
             if _link(entry) or _protected(entry) or entry.name.startswith((".", "agent-", "subagent-")):
                 continue
-            if name == "WorkBuddy" and p.name == "projects" and entry.is_dir():
+            if name in ("WorkBuddy", "CodeBuddy", "Qoder") and p.name == "projects" and entry.is_dir():
                 if entry.name not in ("subagents", "tool-results"):
                     yield from source_files(name, entry)
             elif entry.suffix.lower() in {".jsonl", ".ndjson"} and entry.is_file():
@@ -257,12 +298,62 @@ def read_file(label, p, stats):
         yield from _legacy(p, stats)
     elif p.suffix.lower() in {".json", ".jsonl", ".ndjson"}:
         yield from _json_file(name, p, stats)
-    elif name in ("Cursor", "OpenCode") and p.suffix.lower() in {".db", ".sqlite", ".sqlite3", ".vscdb"}:
+    elif name in ("WorkBuddy", "CodeBuddy") and p.suffix.lower() == ".log":
+        marker = "Agent execution successful with usage:"
+        with p.open(encoding="utf-8", errors="replace") as stream:
+            for line in stream:
+                if marker not in line or "[AgentReporter]" not in line:
+                    continue
+                header, _, payload = line.partition(marker)
+                parts = re.findall(r"\[([^\]]+)\]", header)
+                if len(parts) < 3 or "AgentReporter" not in parts[:-1]:
+                    continue
+                try:
+                    when = dt.datetime.strptime(parts[0].split(".")[0], "%Y/%m/%d %H:%M:%S")
+                except ValueError:
+                    continue
+                agent = parts[parts.index("AgentReporter") + 1]
+                _measure(stats, dict(timestamp=when.isoformat(), role="assistant",
+                                     usage=_object(payload), id=[agent, when.isoformat()]), agent)
+    elif name == "Cursor" and p.suffix.lower() == ".csv":
+        with p.open(encoding="utf-8-sig", newline="") as stream:
+            reader = csv.DictReader(stream)
+            if not {"Date", "Total Tokens"} <= set(reader.fieldnames or []):
+                raise ValueError("Unsupported Cursor usage CSV")
+            for row in reader:
+                _measure(stats, dict(timestamp=row["Date"], model=row.get("Model"),
+                                     tokenUsage=dict(inputTokens=row["Total Tokens"])), p.stem)
+    elif name in ("Cursor", "OpenCode", "Kilo CLI", "MiMo Code", "GitHub Copilot", "WorkBuddy", "Kiro") and p.suffix.lower() in {".db", ".sqlite", ".sqlite3", ".vscdb"}:
         if any(_link(p.with_name(p.name + ext)) for ext in ("-wal", "-shm", "-journal")):
             raise ValueError("Linked database companion")
         with closing(sqlite3.connect(p.as_uri() + "?mode=ro", uri=True, timeout=3)) as db:
             db.execute("PRAGMA query_only=ON")
             db.execute("PRAGMA trusted_schema=OFF")
-            yield from (_cursor_db(db, stats) if name == "Cursor" else _opencode_db(db, stats))
+            if name == "Kiro":
+                for sid, raw in db.execute("SELECT conversation_id, value FROM conversations_v2"):
+                    session = _object(raw)
+                    if not isinstance(session, dict) or not isinstance(session.get("history"), list):
+                        continue
+                    for i, entry in enumerate(session["history"]):
+                        if isinstance(entry, dict) and isinstance(entry.get("request_metadata"), dict):
+                            _measure(stats, dict(entry["request_metadata"], id=[sid,i]), sid)
+            elif name == "WorkBuddy":
+                if stats and "meter" in stats:
+                    for sid, n, stamp in db.execute("SELECT session_id, used, updated_at FROM session_usage"):
+                        if sid and stamp:
+                            stats["meter"].workbuddy_summary(sid, stamp, n)
+            elif name == "GitHub Copilot":
+                db.row_factory = sqlite3.Row
+                columns = {r[1] for r in db.execute("PRAGMA table_info(assistant_usage_events)")}
+                keys = ["id", "session_id", "created_at", "input_tokens", "output_tokens"]
+                if not set(keys) <= columns:
+                    raise ValueError("Unsupported Copilot session store")
+                keys.extend(k for k in ("cache_read_tokens", "cache_write_tokens", "reasoning_tokens") if k in columns)
+                for row in db.execute("SELECT " + ",".join(keys) + " FROM assistant_usage_events"):
+                    _measure(stats, dict(row), row["session_id"])
+            elif name == "Cursor":
+                yield from _cursor_db(db, stats)
+            else:
+                yield from _opencode_db(db, stats, name)
     else:
         raise ValueError("Expected JSON(L) export or supported native database")

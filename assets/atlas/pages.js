@@ -261,16 +261,18 @@ function atlasPage(t,n){
   }else if(kind==='assistant'){
     // A page named for the favourite assistant keeps the assistant itself in its first item.
     const who=t.section in s.runtimes?t.section:t.items[0].name;
-    const months=s.monthly[who]||[],max=Math.max(1,...months);
+    const months=t.tokenChart?s.tokens.monthly:(s.monthly[who]||[]),max=Math.max(1,...months);
+    const unit=t.tokenChart?' Token':' 条';
     row.classList.add('pass');
     row.classList.toggle('alternate',who==='Codex');
-    row.append(toolLabel(who,'paper-title'),element('strong','total',fmt(s.runtimes[who]||0)+' 条消息'));
-    if(months.length)row.append(element('span','high-month',(months.indexOf(max)+1)+' 月最多 · '+fmt(max)+' 条'));
+    if(t.tokenChart)row.append(element('b','paper-title','每月用量'));
+    else row.append(toolLabel(who,'paper-title'),element('strong','total',fmt(s.runtimes[who]||0)+' 条消息'));
+    if(months.length)row.append(element('span','high-month',(months.indexOf(max)+1)+' 月最多 · '+fmt(max)+unit));
     const chart=element('div','activity-chart');
     months.forEach((value,i)=>{
       const bar=element('div',''),fill=element('i','');
       fill.style.height=(value/max*100)+'%';
-      bar.title=(i+1)+' 月 · '+fmt(value)+' 条';
+      bar.title=(i+1)+' 月 · '+fmt(value)+unit;
       bar.append(fill,element('small','',i+1));
       chart.append(bar);
     });
