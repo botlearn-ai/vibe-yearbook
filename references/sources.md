@@ -4,21 +4,23 @@
 
 ## 本地采集
 
-`collect.py` 不带 `--source` 时仅尝试已知位置。把下面的路径视作相对用户主目录的候选，实际代码以各平台的环境变量为准。先确认目标年份、含时区的截止时间、本次授权包含哪些位置。若只授权某个项目或某个导出，必须用显式来源。不要把整个主目录或磁盘交给脚本。
+`collect.py` 不带 `--source` 时仅尝试已知位置。把下面的路径视作相对用户主目录的候选，实际代码以各平台的环境变量为准。环境变量指定的目录和原来的默认目录都会读取，搬家前的历史不会漏掉。助手的整个目录是符号链接时会跟随，目录内部的链接一律跳过。先确认目标年份、含时区的截止时间、本次授权包含哪些位置。若只授权某个项目或某个导出，必须用显式来源。不要把整个主目录或磁盘交给脚本。
 
 | 名称 | 常见位置和支持范围 |
 | --- | --- |
-| Claude Code / CC | `~/.claude/projects/*/*.jsonl`、`history.jsonl`，遵循 `CLAUDE_CONFIG_DIR`。优先辨认人为输入并排除工具结果、子任务和系统段。 |
-| Codex | `~/.codex/sessions`、`archived_sessions`、`history.jsonl` 和能读懂的 `thread_history*.sqlite` 等，遵循 `CODEX_HOME`。包含明确个人输入的事件和历史库。压缩或未同步内容可能缺失。 |
+| Claude Code / CC | `~/.claude/projects/*/*.jsonl`、`history.jsonl`，遵循 `CLAUDE_CONFIG_DIR`，也看 `~/.config/claude` 和 Claude 桌面版的本地任务目录。优先辨认人为输入并排除工具结果、子任务和系统段。`subagents` 下的日志只提取用量。 |
+| Codex | `~/.codex/sessions`、`archived_sessions`、`history.jsonl` 和能读懂的 `thread_history*.sqlite` 等，遵循 `CODEX_HOME`。包含明确个人输入的事件和历史库。`.jsonl.zst` 等压缩日志边解压边读。分叉会话开头照抄的父会话内容不重复计。 |
 | Kimi Code | `~/.kimi/sessions/*/*/wire.jsonl` 中的 TurnBegin 和 StatusUpdate，及 `~/.kimi-code/sessions/*/*/agents/*/wire.jsonl` 中明确标为 turn 的 usage.record。后一种只提取用量。 |
 | WorkBuddy | `~/.workbuddy/projects`、`~/.workbuddy-ai/projects` 下的项目会话 JSONL，支持带毫秒时间和文本数组的用户记录。 |
-| OpenClaw | `~/.openclaw/agents/*/sessions/*.jsonl` 及 `agents/*/agent/openclaw-agent.sqlite`，遵循 `OPENCLAW_STATE_DIR`。SQLite 尝试 `session_windows` 与 `transcript_events` 的已知格式。只纳入可辨认的本人对话，排除可见的外部发送人、定时任务和群组。`event_zstd` 需要支持 `compression.zstd` 的 Python 3.14+。不自动恢复冷存档。参见 [OpenClaw 存储说明](https://docs.openclaw.ai/reference/session-management-compaction/store)。 |
-| Gemini CLI / Pi | `~/.gemini/tmp/*/chats` 的兼容会话记录，`~/.pi/agent/sessions` 下的 JSONL。 |
-| OpenCode | `~/.local/share/opencode/opencode.db` 或旧版 `storage` 中的消息与文本片段，遵循 `XDG_DATA_HOME`。 |
+| OpenClaw | `~/.openclaw/agents/*/sessions/*.jsonl` 及 `agents/*/agent/openclaw-agent.sqlite`，遵循 `OPENCLAW_STATE_DIR`，也看 `~/.clawdbot` 等旧目录。SQLite 尝试 `session_windows` 与 `transcript_events` 的已知格式。正文只纳入可辨认的本人对话，排除可见的外部发送人、定时任务和群组，这些会话只提取用量。库内的压缩事件和已归档会话也读用量。不自动恢复冷存档。参见 [OpenClaw 存储说明](https://docs.openclaw.ai/reference/session-management-compaction/store)。 |
+| Gemini CLI / Pi | `~/.gemini/tmp/*/chats` 的兼容会话记录，`~/.pi/agent/sessions` 下的 JSONL，Pi 遵循 `PI_CODING_AGENT_DIR`。 |
+| OpenCode | `~/.local/share/opencode/opencode*.db` 里 1.x 和 2.x 两代消息表，旧版 `storage` 没有全部迁进数据库时也读。遵循 `XDG_DATA_HOME` 和 `OPENCODE_DB`。 |
 | Cursor | 系统的 `Cursor/User/globalStorage/state.vscdb`，只取支持的、带个人输入时间的记录，可能不完整。 |
 | Qoder、其他编辑器、聊天平台、托管 Agent | 用宿主获准的检索或导出能力，提供含时间、角色、会话的 JSON 或 JSONL。没有本地解析器的产品不要声称已自动扫描。 |
 
-`--source` 可以重复。首次显式指定后会关闭其余默认扫描。每个值都使用 `名称=文件或专用目录` 形式。Windows 用 `py -3` 或可用的 Python 完整路径。只有受限沙箱或纯聊天能力时，请用户提供导出或用宿主的历史 API，不要求粘贴所有历史。
+**压缩和轮转的日志。** 各助手的 `.jsonl`、`.ndjson` 及其 `.1` 等轮转副本，加上 `.gz`、`.zst`、`.zstd` 后缀都能读，同名明文还在时不重复读压缩副本。Zstandard 依次尝试 Python 3.14 自带模块、`backports.zstd` 或 `zstandard` 包、`zstd` 命令、Node 22.15 以上版本，不会自动安装。都没有时，来源的 `errors` 里出现 `ZstdDecoderMissing`，这些日志没有计入。可用 `uv run --python 3.14 python scripts/prepare.py …` 或 `uv run --with zstandard python scripts/prepare.py …` 重跑。
+
+`--source` 可以重复。首次显式指定后会关闭其余默认扫描。每个值都使用 `名称=文件或专用目录` 形式。Windows 用 `py -3` 或可用的 Python 完整路径。Windows 和 WSL 各有一套助手目录，两边都用过时分别采集，再用 `--inputs` 和 `--usage` 合并，设备代号保持一致。Windows 上路径超过 260 个字符的日志默认打不开，会计入 `unreadable_file`，在系统里启用长路径后重跑即可。只有受限沙箱或纯聊天能力时，请用户提供导出或用宿主的历史 API，不要求粘贴所有历史。
 
 ```sh
 python scripts/collect.py --year 2025 --out work/A --device A --tz=+08:00 --source "cc=export/cc.jsonl" --source "codex=export/codex.jsonl" --source "workbuddy=export/workbuddy.jsonl" --source "openclaw=export/openclaw.jsonl"
@@ -42,15 +44,17 @@ python scripts/analyze.py --year 2025 --out work/analysis --tz=+08:00 work/A/eve
 | 助手或标签 | 能统计的格式 |
 | --- | --- |
 | Claude Code、Codex、Gemini CLI、Kimi Code、OpenClaw | 见上表的本地会话。OpenClaw 支持 SQLite 和 JSONL。 |
-| WorkBuddy、CodeBuddy | projects 下的会话明细，也可显式选择 AgentReporter 成功结算的 .log 文件。不要同时导入同一次执行的扩展日志和会话。WorkBuddy 旧库 `workbuddy.db` 按会话补缺，更新时间可能与实际调用日期不同。 |
+| WorkBuddy、CodeBuddy | projects 下各层目录的会话明细，也可显式选择 AgentReporter 成功结算的 .log 文件。不要同时导入同一次执行的扩展日志和会话。WorkBuddy 旧库 `workbuddy.db` 按会话补缺，更新时间可能与实际调用日期不同。 |
 | Qoder（含 Qoder CN） | .qoder 或 .qoder-cn 的 projects 内有计数的 JSONL。只有积分或上下文百分比时不推算。 |
 | Pi、Qwen Code、Command Code、Junie、Amp | Pi 会话、.qwen/projects/*/chats、.commandcode/projects、.junie/sessions、Amp threads 中带时间的调用计数。 |
-| OpenCode、Kilo CLI、MiMo Code | message 表的 tokens 字段，OpenCode 还支持旧 storage。 |
-| Cline、Roo Code、Kilo Code | VS Code 的 tasks/*/ui_messages.json。Cline 另支持 CLI 的 *.messages.json。 |
-| Kiro | sessions/cli 有实际计数的回合。也可选择 conversations_v2 数据库，无 CLI 目录时才自动尝试数据库。 |
-| GitHub Copilot | .copilot/session-store.db 的 assistant_usage_events 表。 |
-| Antigravity CLI | brain 下 transcript.jsonl 中有时间的 PLANNER_RESPONSE，IDE 同格式合计。 |
-| Cursor、Trae | 显式选择 `--source "cursor=usage.csv"` 或带 usageEventsDisplay 的 JSON，Trae 使用 `--source "trae=sessions.json"` 的会话数组。只选一种相同范围的导出。 |
+| OpenCode、Kilo CLI、MiMo Code | 数据库 message 和 session_message 表的 tokens 字段，OpenCode 另读旧 storage。分叉会话照抄的历史只算一次。 |
+| Cline、Roo Code、Kilo Code | tasks/*/ui_messages.json，覆盖 VS Code 正式版、Insiders、VSCodium、Cursor、Windsurf 等衍生版本，以及远程服务器和便携版目录。Cline 另支持 CLI 的 *.messages.json。 |
+| Kiro | sessions/cli 有实际计数的回合和 conversations_v2 数据库。IDE 快照只有按字数估算的数字，不采用。 |
+| GitHub Copilot | .copilot 下的 session-store.db、session-state 和 OpenTelemetry 导出。同一会话只取最详细的一种。VS Code 里的 Copilot 对话暂未接入。 |
+| Antigravity CLI | conversations 数据库和 brain 下的 transcript.jsonl，IDE 同格式合计。两处都有时取数据库。 |
+| Hermes | state.db 和各 profile 的会话累计。日期取会话开始时间。只采用它自己记录的金额，不按单价折算。 |
+| DeepSeek Harness | .dsh/sessions 下的会话日志。流式进度和最终消息只算一次，重试分别计算。 |
+| Cursor、Trae | 自动读取本机 Tokscale 已下载的 Cursor 用量。也可显式选择 `--source "cursor=usage.csv"` 或带 usageEventsDisplay 的 JSON，Trae 使用 `--source "trae=sessions.json"` 的会话数组。只选一种相同范围的导出。 |
 
 **Tokscale 导入**。已获准的 graph JSON 可覆盖额外助手。比如已有用户消息导出和用量图时执行：
 
@@ -62,9 +66,13 @@ python3 scripts/prepare.py --year 2026 --work WORK --inputs export/events.jsonl 
 
 `collect.py` 同步生成私有的 `usage.jsonl`。单机 `prepare.py` 自动使用。直接运行 analyze 或合并多机导出时，只对获准且实际存在的用量文件加 `--usage work/A/usage.jsonl`，多个文件分别传参。各机采集和合并须使用同一年份及时区。不要分享调用时间或去重标识。
 
-统计以日志中的单次模型调用为单位。同一请求的重复快照取较大值。Codex 的缓存和推理不另加，缺少单次计数时只取相邻累计增量，无法确定基线的首条累计不计入。Claude Code 区分普通输入与缓存读写。Gemini CLI 和 OpenClaw 优先采用调用总量。Kimi 的会话级汇总不与单次调用相加。能识别的 OpenClaw 心跳、定时任务和 Codex 镜像不计入。缺失字段、被排除的子任务和未标记的自动调用都可能使结果与账单不同。
+**年报里有三个互不相同的范围。** 正文和活跃天数只算本人发起的对话。Token 总量算所有有记录的调用，包括子代理、`codex exec` 和定时任务，已标明身份的部分在用量页单列占比。估算价值只覆盖有单价依据的那部分 Token。
 
-`coverage.json` 的 `usage_records` 是各来源去重前的调用记录数，`usage_skipped` 记录部分跳过原因。没有用量数据时不显示这一页，不能解释为用量为零。
+统计以日志中的单次模型调用为单位。同一请求的重复快照取较大值。Codex 的缓存和推理不另加，缺少单次计数时只取相邻累计增量，无法确定基线的首条累计不计入。Claude Code 区分普通输入与缓存读写。Gemini CLI 和 OpenClaw 优先采用调用总量。Kimi 的会话级汇总不与单次调用相加。OpenClaw 里的 Codex 镜像不计入，对应用量从它自带的 Codex 目录读取。OpenClaw 借用 `claude` 等命令、OpenCode 借用 Claude Agent 运行时，两边都有记录，用量只算在被借用的助手名下。较短或自增的编号要和会话或时间一起比对，不同设备、不同会话碰巧同号不会被合并。缺失字段和已清理的日志都可能使结果与账单不同。
+
+**Claude Code 会清理旧日志**，默认只留最近一段时间，但会在 `stats-cache.json` 保留每日汇总。采集时先用最近几天仍然完整的日志核对口径，逐日对得上，才用汇总补足其他日期缺少的部分。补充量没有输入、输出和缓存的分项，不折算价值。口径对不上时不补，只在 `daily_totals.unverified_tokens` 里注明。更早的用量可能只有累计数，记在 `undated_tokens`，没有日期，不计入年报。
+
+`coverage.json` 的 `usage` 说明用量是否完整，字段见 `SKILL.md`。各来源的 `usage_records` 是跨文件去重前的调用记录数，`unread_files` 是没读完整的日志数，`usage_skipped` 记录部分跳过原因。没有用量数据时不显示这一页，不能解释为用量为零。
 
 ## 通用导出与部分可读的情况
 

@@ -9,6 +9,8 @@ import sys
 import tempfile
 import time
 
+from logs import is_log
+
 
 def private_directory(root, linked):
     root = root.expanduser().absolute()
@@ -35,7 +37,8 @@ def signature(year, tz):
         if os.name == "posix" and Path("/etc/localtime").is_file():
             local.append(_stat(Path("/etc/localtime").stat()))
     parser = hashlib.sha256()
-    for name in ("history_cache.py", "collect.py", "workbuddy.py", "clawdb.py", "usage.py", "usage_sources.py", "pricing.py", "price_data.py"):
+    for name in ("history_cache.py", "collect.py", "logs.py", "workbuddy.py", "agent_stores.py", "clawdb.py", "usage.py",
+                 "usage_sources.py", "codex_usage.py", "pricing.py", "price_data.py"):
         path = Path(__file__).with_name(name)
         if path.is_file():
             parser.update(path.read_bytes())
@@ -48,7 +51,7 @@ def _stat(s):
 
 def source_id(path):
     """A hit still requires current read access. Do not cache live databases."""
-    if path.suffix.lower() not in (".jsonl", ".ndjson"):
+    if not is_log(path.name):
         return None
     try:
         if not stat.S_ISREG(path.lstat().st_mode):

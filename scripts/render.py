@@ -601,9 +601,17 @@ def token_page(tokens):
     title = (f"只有 {date}这一天\n留下了用量记录。" if tokens["peak"] == total
              else f"{date}用得最多，\n一天就用了 {peak} Token。")
     imported = tokens.get("source") == "tokscale"
-    note = "这里只算有记录的用量，也算上了缓存。"
-    if imported:
-        note = "用量和日期取自 Tokscale，部分数字是估算值。"
+    # Say what the total covers before the share that has a price. The two are easy to confuse.
+    note = "用量和日期取自 Tokscale，部分数字是估算值" if imported else "这里只算有记录的用量，也算上了缓存"
+    delegated = [name for name, key in (("子代理", "subagentTokens"), ("自动任务", "automaticTokens")) if tokens.get(key)]
+    if delegated:
+        share = 100 * (tokens.get("subagentTokens", 0) + tokens.get("automaticTokens", 0)) / total
+        note += f"，{'和'.join(delegated)}占 {share:.0f}%" if share >= 1 else f"，{'和'.join(delegated)}占不到 1%"
+    note += "。"
+    if tokens.get("dailySummaryTokens"):
+        note += f"{token_label(tokens['dailySummaryTokens'])} 来自 Claude Code 的每日汇总，对应的日志没有留下。"
+    if tokens.get("unreadLogs"):
+        note += f"还有 {tokens['unreadLogs']} 处日志没能读完整。"
     price = ""
     covered = tokens.get("pricedTokens", 0)
     if tokens.get("usdNano") and covered * 2 >= total:
@@ -620,12 +628,13 @@ def token_page(tokens):
         price = f"{prefix}价值约 {yuan} / {dollars}"
         if yuan.startswith("不足"):
             price = f"{prefix}价值{yuan} / {dollars}"
-        scope = "全部用量" if covered == total else f" {covered * 1000 // total / 10:.1f}% 的用量"
-        note = f"按 API 单价折算了{scope}，不代表实际支出。"
+        scope = "全部用量" if covered == total else f"其中 {covered * 1000 // total / 10:.1f}% 的用量"
         if imported:
-            note = f"Tokscale 估算了{scope}的价值，不代表实际支出。"
+            note += f"Tokscale 估算了{scope}的价值，不代表实际支出。"
         elif tokens.get("includesLoggedCost"):
-            note = f"算入了{scope}，含工具记录金额，不代表实际支出。"
+            note += f"金额算入了{scope}，含工具记录金额，不代表实际支出。"
+        else:
+            note += f"按 API 单价折算了{scope}，不代表实际支出。"
     if tokens.get("workbuddySummary"):
         note += "旧版 WorkBuddy 的用量记在最后更新那天。"
     return dict(scene="assistant", art="stat", tokenChart=True, section="这一年用了多少 Token？",
@@ -755,4 +764,5 @@ def main():
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(errors="backslashreplace")  # Few Windows code pages can encode Chinese.
     main()

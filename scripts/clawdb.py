@@ -2,22 +2,21 @@
 
 Schema: https://github.com/openclaw/openclaw/blob/82ee774ff5e24a4e1056d19171dc3e64e12a3687/src/state/postgres-schema.generated/sqlite-agent-catalogs.json
 """
+import collections
 import datetime as dt
-import io
 import json
 import re
 import sqlite3
+import tempfile
 from contextlib import closing
 from pathlib import Path
 
-try:
-    from compression import zstd  # Python 3.14+
-except ImportError:
-    zstd = None
+from logs import ZstdDecoderMissing, lines, pieces
+from usage_sources import scope_of
 
 
 class PartialOpenClawHistory(ValueError):
-    """The store also contained unsupported, archived or corrupt events."""
+    """The store also contained unreadable events."""
 
 
 def _when(t):
@@ -95,9 +94,24 @@ def notice_reason(text):
         return "injected"
 
 
-def _extract(raw, created_at, sid, excluded=None):
-    event = raw if isinstance(raw, dict) else json.loads(raw)
-    if not isinstance(event, dict) or event.get("type") != "message":
+def _typed(msg):
+    text = msg.get("content", msg.get("text"))
+    if isinstance(text, list):
+        text = "\n".join(x["text"] for x in text if isinstance(x, dict)
+                         and x.get("type") in ("text", "input_text") and isinstance(x.get("text"), str))
+    return text if isinstance(text, str) else ""
+
+
+def turn_scope(event):
+    """Who opened a turn. A session of one's own can also hold heartbeat turns."""
+    msg = event["message"] if isinstance(event.get("message"), dict) else event
+    unattended = (automation_reason(event) or automation_reason(msg)
+                  or msg.get("role") == "user" and notice_reason(_typed(msg)))
+    return scope_of(event) or scope_of(msg) or ("auto" if unattended else None)
+
+
+def _extract(event, created_at, sid, excluded=None):
+    if event.get("type") != "message":
         return
     msg = event.get("message")
     if not isinstance(msg, dict) or msg.get("role") != "user":
@@ -113,11 +127,8 @@ def _extract(raw, created_at, sid, excluded=None):
     sources = [obj.get(k) for obj in (event, msg) for k in ("provenance", "origin", "source", "kind")]
     if re.search(r"inter.session|heartbeat|cron|system|subagent|automation|delegated|external|channel", str(sources), re.I):
         return
-    text = msg.get("content")
-    if isinstance(text, list):
-        text = "\n".join(x["text"] for x in text if isinstance(x, dict)
-                         and x.get("type") in ("text", "input_text") and isinstance(x.get("text"), str))
-    if not isinstance(text, str) or not text.strip():
+    text = _typed(msg)
+    if not text.strip():
         return
     reason = notice_reason(text)
     if reason:
@@ -133,61 +144,104 @@ def _extract(raw, created_at, sid, excluded=None):
             "runtime": "OpenClaw", "session": sid, "project": "", "text": text.strip()}
 
 
+def _events(db, fields, problems):
+    """Yield (session, time, event JSON). Newer versions compress some events in place."""
+    kept = " FROM transcript_events WHERE " + (
+        "(message_role IS NULL OR message_role IN ('user','assistant'))" if "message_role" in fields else "1")
+    order = " ORDER BY session_id," + ("seq" if "seq" in fields else "created_at")
+    packed = {"seq", "event_zstd", "event_utf8_bytes"} <= fields
+    inside = kept + " AND event_json IS NULL AND event_zstd IS NOT NULL" + order
+    with tempfile.TemporaryDirectory() as folder:
+        # Consecutive frames decode in one pass. Starting a decoder for each event would take minutes.
+        frames = Path(folder)/"events"
+        with frames.open("wb") as out:
+            for (blob,) in db.execute("SELECT event_zstd" + inside) if packed else ():
+                out.write(blob)
+        sizes = [n for (n,) in db.execute("SELECT event_utf8_bytes" + inside)] if packed else ()
+        with closing(pieces(frames, sizes)) as values:
+            for sid, created, raw, compressed in db.execute(
+                    "SELECT session_id,created_at,event_json," + ("event_zstd IS NOT NULL" if packed else "0") + kept + order):
+                if raw is None:
+                    try:
+                        raw = next(values, None) if compressed else None
+                    except OSError as ex:
+                        problems.add(type(ex))
+                if raw is None:
+                    problems.add(PartialOpenClawHistory)
+                else:
+                    yield sid, created, raw
+
+
+def _archives(db, problems):
+    """Yield closed transcripts in the same form."""
+    for sid, created, blob in db.execute("SELECT session_id,created_at,archive_blob FROM session_transcript_archives"):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder)/"archive"
+            path.write_bytes(blob)
+            try:
+                with closing(lines(path, collections.Counter())) as found:
+                    for _, line in found:
+                        if line.strip():
+                            yield sid, created, line
+            except OSError as ex:
+                problems.add(type(ex))
+
+
 def read_db(path, excluded=None, meter=None):
-    """Yield readable personal events. Report partial coverage after the valid rows."""
+    """Yield readable personal events and count every call. Report partial coverage after the valid rows."""
     p = Path(path)
     if p.is_symlink() or not p.is_file():
         raise ValueError("Expected a regular OpenClaw database")
+    problems = set()  # Types only. An exception would keep its cursor and the read lock alive.
     with closing(sqlite3.connect(p.resolve().as_uri() + "?mode=ro", uri=True, timeout=2)) as db:
         db.execute("PRAGMA query_only=ON")
         db.execute("PRAGMA trusted_schema=OFF")
-        db.row_factory = sqlite3.Row
-        if db.execute("SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN "
-                      "('session_windows','transcript_events')").fetchone()[0] != 2:
+
+        def columns(table):
+            return {r[1] for r in db.execute(f"PRAGMA table_info({table})")}
+
+        events = columns("transcript_events")
+        table = "session_windows" if columns("session_windows") else "sessions"
+        windows = columns(table)
+        if not events or not windows:
             raise ValueError("Unknown OpenClaw database layout")
-        windows = {r[1] for r in db.execute("PRAGMA table_info(session_windows)")}
-        events = {r[1] for r in db.execute("PRAGMA table_info(transcript_events)")}
         if not {"session_id", "session_key"} <= windows or not {"session_id", "event_json", "created_at"} <= events:
             raise ValueError("Unsupported OpenClaw transcript format")
-        fields = ["session_id", "session_key", "session_scope", "chat_type", "channel", "acp_owned",
-                  "parent_session_key", "spawned_by", "hook_external_content_source", "plugin_owner_id"]
-        rows = db.execute("SELECT " + ",".join(k for k in fields if k in windows) + " FROM session_windows")
-        eligible = [r["session_id"] for r in rows if _personal(r)]
-        compressed = "event_zstd" if "event_zstd" in events else "NULL"
-        sql = "SELECT event_json, created_at, " + compressed + " FROM transcript_events WHERE session_id=?"
-        if meter is None and "message_role" in events:
-            sql += " AND (message_role IS NULL OR message_role='user')"
-        sql += " ORDER BY created_at"
-        partial = False
-        for sid in eligible:
-            for raw, created, blob in db.execute(sql, (sid,)):
-                if raw is None:
-                    if not blob or zstd is None:
-                        partial = True
-                        continue
-                    try:
-                        with zstd.open(io.BytesIO(blob), "rb") as f:
-                            raw = f.read(4194305)
-                        if len(raw) > 4194304:
-                            raise ValueError("Oversize transcript event")
-                    except (zstd.ZstdError, EOFError, ValueError, OSError):
-                        partial = True
-                        continue
+        db.execute("BEGIN")  # Every query below has to see the same rows.
+        fields = [k for k in ("session_id", "session_key", "session_scope", "chat_type", "channel", "acp_owned",
+                              "parent_session_key", "spawned_by", "hook_external_content_source", "plugin_owner_id")
+                  if k in windows]
+        personal, scopes = set(), {}
+        for values in db.execute("SELECT " + ",".join(fields) + " FROM " + table):
+            row = dict(zip(fields, values))
+            if _personal(row):
+                personal.add(row["session_id"])
+            scopes[row["session_id"]] = scope_of(dict(session_key=row["session_key"], isSubagent=row.get("spawned_by")))
+
+        def read(sid, created, raw, quoted):
+            record = json.loads(raw)
+            if not isinstance(record, dict) or not isinstance(record.get("message"), dict):
+                return None
+            event = _extract(record, created, sid, excluded) if quoted else None
+            if meter:
+                if not record.get("timestamp") and not record["message"].get("timestamp"):
+                    record["timestamp"] = created
+                meter.observe(record, sid, scopes.get(sid) or turn_scope(record))
+            return event
+
+        stores = [(_events(db, events, problems), personal)]
+        if {"session_id", "created_at", "archive_blob"} <= columns("session_transcript_archives"):
+            stores.append((_archives(db, problems), ()))  # These sessions were reset or deleted.
+        for store, quoted in stores:
+            for sid, created, raw in store:
                 try:
-                    record = json.loads(raw)
-                    event = _extract(record, created, sid, excluded)
-                    if meter:
-                        if isinstance(record, dict) and isinstance(record.get("message"), dict):
-                            msg = record["message"]
-                            if not record.get("timestamp") and not msg.get("timestamp"):
-                                record["timestamp"] = created
-                            blocked = (msg.get("role") == "user" and not event
-                                       or automation_reason(record) or automation_reason(msg))
-                            meter.observe(record, sid, blocked)
-                except (TypeError, ValueError, RecursionError, OverflowError, OSError):
-                    partial = True
+                    event = read(sid, created, raw, sid in quoted)
+                except (TypeError, ValueError, RecursionError, OverflowError, OSError) as ex:
+                    problems.add(type(ex))
                     continue
                 if event:
                     yield event
-        if partial:
-            raise PartialOpenClawHistory("Some events were archived, invalid or required Python 3.14 zstd")
+    if ZstdDecoderMissing in problems:
+        raise ZstdDecoderMissing("Some events are compressed")
+    if problems:
+        raise PartialOpenClawHistory("Some events are unreadable")

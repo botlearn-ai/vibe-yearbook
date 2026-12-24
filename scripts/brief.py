@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 import re
 import os
+import sys
 
 # These are retrieval cues, never counts of outcomes or skill calls.
 EXTRA = {
@@ -175,4 +176,5 @@ def main():
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(errors="backslashreplace")  # Few Windows code pages can encode Chinese.
     main()

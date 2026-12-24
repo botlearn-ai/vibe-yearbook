@@ -141,7 +141,8 @@ class SourceTests(unittest.TestCase):
                    usageMetadata=dict(totalTokenCount=11)))
         self.write(".qwen/projects/id/no.jsonl",dict(type="assistant",timestamp=TS,
                    usageMetadata=dict(totalTokenCount=999)))
-        env = dict(HOME=str(self.root), USERPROFILE=str(self.root), PATH=os.environ["PATH"])
+        env = {k: v for k, v in os.environ.items() if k in ("PATH", "SYSTEMROOT", "TEMP", "TMP")}
+        env.update(HOME=str(self.root), USERPROFILE=str(self.root))
         subprocess.run([sys.executable, "-B", SCRIPTS/"prepare.py", "--work", "auto", "--year","2025"],
                        env=env, cwd=self.root, check=True, capture_output=True, timeout=30)
         tokens = json.loads((self.root/"auto/analysis/stats.json").read_bytes())["tokens"]

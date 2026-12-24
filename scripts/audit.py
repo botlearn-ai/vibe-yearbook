@@ -6,6 +6,7 @@ from datetime import date
 import json
 from pathlib import Path
 import re
+import sys
 
 from analyze import write_local
 
@@ -104,4 +105,5 @@ def main():
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(errors="backslashreplace")  # Few Windows code pages can encode Chinese.
     main()

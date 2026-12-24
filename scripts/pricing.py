@@ -28,7 +28,7 @@ def logged_cost(rt, row):
                 return reported(cents / 100)
         if rt in ("OpenCode", "Kilo CLI", "MiMo Code"):
             return reported((row.get("info") or row).get("cost"))
-        if rt in ("OpenClaw", "Pi"):
+        if rt in ("OpenClaw", "Pi", "Hermes"):
             return reported((row.get("message") or row)["usage"]["cost"]["total"])
     except (TypeError, AttributeError, KeyError, OverflowError):
         pass
@@ -81,7 +81,7 @@ def estimate(rt, row, amount, model=None, breakdown=None):
             cache = u.get("cache") or {}
             reason = get(u, "reasoning")
             parts = (get(u, "input"), get(cache, "read"), get(u, "output") + reason, get(cache, "write"), 0, reason)
-        elif rt in ("OpenClaw", "Pi"):
+        elif rt in ("OpenClaw", "Pi", "DeepSeek Harness"):
             parts = (get(u, "input"), get(u, "cacheRead"), get(u, "output"), get(u, "cacheWrite"))
         elif rt == "Kimi Code":
             u = u or payload["token_usage"]

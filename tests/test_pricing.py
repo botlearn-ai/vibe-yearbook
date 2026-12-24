@@ -43,8 +43,9 @@ class PriceTests(unittest.TestCase):
         native = dict(usage=dict(input=3, output=1))
         api = dict(say="api_req_started", text=json.dumps(dict(tokensIn=3, tokensOut=1)), timestamp=1738368000000)
         data = {
-            "Codex": dict(type="token_usage_record", payload=dict(usage=dict(chat["usage"], cached_input_tokens=0))),
-            "Claude Code": chat, "OpenClaw": native, "Pi": native,
+            "Codex": dict(type="token_usage_record", payload=dict(
+                model="gpt-5.4", usage=dict(chat["usage"], cached_input_tokens=0))),
+            "Claude Code": chat, "OpenClaw": native, "Pi": native, "DeepSeek Harness": native,
             "Kimi Code": dict(type="usage.record", usageScope="turn", usage=dict(inputOther=3, output=1)),
             "Gemini CLI": dict(tokens=dict(input=3, output=1)),
             "Cursor": dict(tokenUsage=dict(inputTokens="3", outputTokens=1)),
@@ -60,7 +61,11 @@ class PriceTests(unittest.TestCase):
             **dict.fromkeys(("OpenCode", "Kilo CLI", "MiMo Code"), dict(tokens=dict(input=3, output=1))),
             **dict.fromkeys(("Amp", "Command Code"), dict(usage=dict(inputTokens=3, outputTokens=1))),
         }
-        self.assertEqual(set(data), set(usage.SOURCES))
+        # Hermes keeps one sum for each session. Price tiers depend on single calls, so only its own amount counts.
+        self.assertEqual(set(data), set(usage.SOURCES) - {"Hermes"})
+        self.assertEqual(meter("Hermes", [dict(native, timestamp=TS, model="gpt-5.4")])[0][3:], [4])
+        priced = dict(usage=dict(native["usage"], cost=dict(total=0.5)))
+        self.assertEqual(meter("Hermes", [dict(priced, timestamp=TS)])[0][-1], {"loggedNano": 500000000})
         for rt, event in data.items():
             with self.subTest(rt=rt):
                 row = dict(timestamp=TS, role="assistant", model="openai/gpt-5.4")
