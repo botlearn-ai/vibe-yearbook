@@ -34,7 +34,8 @@ def signature(args, files):
     # Ordered digests keep F1:L... references tied to the correct export.
     parts = [args.year, args.tz, len(args.usage), bool(args.tokscale), sys.version_info[:3], [checksum(p) for p in files],
              checksum(args.aliases) if args.aliases else None,
-             checksum(SCRIPTS / "analyze.py"), checksum(SCRIPTS / "usage.py"), checksum(SCRIPTS / "usage_sources.py"), checksum(SCRIPTS / "brief.py")]
+             checksum(SCRIPTS / "analyze.py"), checksum(SCRIPTS / "usage.py"), checksum(SCRIPTS / "usage_sources.py"), checksum(SCRIPTS / "pricing.py"),
+             checksum(SCRIPTS / "price_data.py"), checksum(SCRIPTS / "brief.py")]
     if args.tz == "local":
         parts.extend([os.getenv("TZ"), time.tzname, time.timezone, time.altzone, time.daylight])
         # Be conservative with unknown local time rules or custom zone files.

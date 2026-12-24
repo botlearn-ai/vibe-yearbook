@@ -4,6 +4,7 @@ import argparse
 import base64
 import binascii
 import calendar
+from decimal import Decimal, ROUND_HALF_UP
 import datetime as dt
 import hashlib
 import json
@@ -13,6 +14,7 @@ from pathlib import Path
 import re
 import sys
 import usage
+from price_data import CNY_PER_USD, FX_DAY
 from analyze import KNOWN
 from music import mp3_payload
 
@@ -562,6 +564,18 @@ def atlas_template(template, first_work, scenes, epithet=None):
     return template.replace("__ATLAS_PICTURE__", picture)
 
 
+def token_label(n):
+    if n < 1000:
+        return str(n)
+    factor = 1000
+    for unit in "KMBTP":
+        hundredths = (n * 100 + factor // 2) // factor
+        if hundredths < 100000:
+            return f"{hundredths // 100}.{hundredths % 100:02d}{unit}"
+        factor *= 1000
+    raise ValueError("Token 数超出范围")
+
+
 def token_page(tokens):
     total = tokens["total"]
     agents = sorted(tokens["agents"].items(), key=lambda item: (-item[1], item[0]))
@@ -570,20 +584,55 @@ def token_page(tokens):
     shares = []
     for name, value in agents:
         pct = 100 * value / total
-        share = "<0.1%" if pct < 0.1 else f"{pct:.1f}%"
-        shares.append(f"{name} {share}")
+        if pct < 0.1:
+            shares.append(f"{name} 占不到 0.1%")
+        elif pct > 99.9 and value < total:
+            shares.append(f"{name} 占了 99.9% 以上")
+        else:
+            share = f"{pct:.1f}".removesuffix(".0")
+            shares.append(f"{name} 占 {share}%")
+    if len(agents) == 1:
+        distribution = f"这一年记下的 Token，全都来自 {agents[0][0]}。"
+    else:
+        distribution = "全年算下来，" + "，".join(shares) + "。"
     day = dt.date.fromisoformat(tokens["peakDay"])
+    date = f"{day.month} 月 {day.day} 日"
+    peak = token_label(tokens["peak"])
+    title = (f"只有 {date}这一天\n留下了用量记录。" if tokens["peak"] == total
+             else f"{date}用得最多，\n一天就用了 {peak} Token。")
     imported = tokens.get("source") == "tokscale"
-    note = "仅统计有用量记录的调用，含缓存，不代表账单。"
+    note = "这里只算有记录的用量，也算上了缓存。"
     if imported:
-        note = "按 Tokscale 导出日期汇总，可能包含估算值，不代表账单。"
-    elif tokens.get("workbuddySummary"):
-        note = "含 WorkBuddy 旧版汇总，按最后更新时间计入，不代表账单。"
-    return dict(scene="assistant", art="stat", tokenChart=True, section="模型用量",
-                title="Tokscale 导出的 Token" if imported else "本地记录中的 Token", items=[dict(name="Token", value=f"{total:,}")],
-                body=f"{day.month} 月 {day.day} 日用量最高，记录了 {tokens['peak']:,} 个 Token。"
-                     + "按用量占比，" + "，".join(shares) + "。",
-                quote=note, shareDefault=False)
+        note = "用量和日期取自 Tokscale，部分数字是估算值。"
+    price = ""
+    covered = tokens.get("pricedTokens", 0)
+    if tokens.get("usdNano") and covered * 2 >= total:
+        def money(value, symbol):
+            if value < Decimal("0.01"):
+                return f"不足 {symbol}0.01"
+            rounded = value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            return f"{symbol}{rounded:,.2f}"
+
+        usd = Decimal(tokens["usdNano"]) / 10**9
+        yuan = money(usd * Decimal(CNY_PER_USD), "¥")
+        dollars = money(usd, "$")
+        prefix = "部分用量" if covered * 10 < total * 9 else ""
+        price = f"{prefix}价值约 {yuan} / {dollars}"
+        if yuan.startswith("不足"):
+            price = f"{prefix}价值{yuan} / {dollars}"
+        scope = "全部用量" if covered == total else f" {covered * 1000 // total / 10:.1f}% 的用量"
+        note = f"按 API 单价折算了{scope}，不代表实际支出。"
+        if imported:
+            note = f"Tokscale 估算了{scope}的价值，不代表实际支出。"
+        elif tokens.get("includesLoggedCost"):
+            note = f"算入了{scope}，含工具记录金额，不代表实际支出。"
+    if tokens.get("workbuddySummary"):
+        note += "旧版 WorkBuddy 的用量记在最后更新那天。"
+    return dict(scene="assistant", art="stat", tokenChart=True, section="这一年用了多少 Token？",
+                title=title, items=[dict(name="Token", value=token_label(total))],
+                **(dict(tokenValue=price, fx=f"{FX_DAY} · $1 = ¥{CNY_PER_USD}") if price else {}),
+                body=distribution + ("\n" + price if price else ""),
+                tokenNote=note, shareDefault=False)
 
 
 def assemble(path, stats, story, music=None, first_work=None, *, require_work=False):
@@ -600,6 +649,8 @@ def assemble(path, stats, story, music=None, first_work=None, *, require_work=Fa
             if award is not None:
                 chapters.remove(award)
             chapters.append(token_page(stats["tokens"]))
+            stats = dict(stats, tokenLabels={n: token_label(n) for n in
+                                            [stats["tokens"]["total"], *stats["tokens"]["monthly"]]})
             if award is not None:
                 chapters.append(award)
         for chapter in chapters:

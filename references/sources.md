@@ -29,6 +29,14 @@ python scripts/analyze.py --year 2025 --out work/analysis --tz=+08:00 work/A/eve
 
 ## Token 用量
 
+用量页和分享小票用十进制 K、M、B、T、P，千以下保留整数。统计、去重、占比仍用原始计数。
+
+**Token 价值**指以标准文本 API 价格折算的参考金额。优先按模型、输入、输出、推理、缓存读写和已知的长上下文阶梯估算。推理 Token 若已含在输出中只算一次，Claude 缓存写入未区分时长时按 5 分钟算。模型标识优先精确匹配，支持服务商前缀、日期后缀和 Claude 的点号版本。缺少可靠分项时，OpenCode、Pi、OpenClaw、Cursor 等可回退到工具记录的正数金额，页面会注明。Tokscale 导入只采用客户端未标为不完整的正数费用。没有可靠分项或金额时只统计用量，不按比例外推。估算不追溯历史调价、套餐、折扣、工具费或多模态价格，不代表实际支出或节省金额。
+
+覆盖率按已计价 Token 占当年已记录 Token 的比例计算。低于 50% 时隐藏金额，50% 至不足 90% 标明「部分用量」，90% 及以上显示「价值约」。金额下方注明估算范围和来源，仍只折算有依据的用量。金额按人民币和美元展示，使用 [美联储 DEXCHUS](https://fred.stlouisfed.org/series/DEXCHUS) 的 2026-12-18 参考汇率，每美元 6.7030 元。用量文件可选的 `usdNano`（单价折算）或 `loggedNano`（工具金额）以十亿分之一美元为单位。年报只公开汇总金额和覆盖量。旧导出仍可读，从原始日志重新采集可更新估算。
+
+价表随版本离线分发，生成报告时不访问网络。维护者可分别保存 [LiteLLM](https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json)、[OpenRouter](https://openrouter.ai/api/v1/models) 和 [DEXCHUS CSV](https://fred.stlouisfed.org/graph/fredgraph.csv?id=DEXCHUS)，运行 `python3 tools/build_prices.py litellm.json openrouter.json DEXCHUS.csv` 更新 `scripts/price_data.py`。核对差异、汇率说明和测试后更新校验清单。优先采用 LiteLLM 原厂条目，使用 OpenRouter 补缺，保留已下架的 [Claude 4 系列](https://platform.claude.com/docs/en/about-claude/pricing) 参考价格。
+
 默认采集仅在获准读取各助手时使用。只授权某个文件时用 `--source "标签=路径"`，可重复传入。年报仍需至少一条可用的用户消息。纯用量文件可配合已授权的会话来源一起使用。
 
 | 助手或标签 | 能统计的格式 |
@@ -50,7 +58,7 @@ python scripts/analyze.py --year 2025 --out work/analysis --tz=+08:00 work/A/eve
 python3 scripts/prepare.py --year 2026 --work WORK --inputs export/events.jsonl --tokscale export/graph.json
 ```
 
-只读取每日日期和客户端的 Token 分项并核对当日总数，未知名称归为「其他助手」。按导出日期归年，不再转换时区。此模式只用一个图表文件，不与本地计数相加，不使用图表中的账号、费用、模型名或服务列表。上游导出可能包含估算值或后台任务，不能当作准确账单。图表本身应保留在私有目录。
+只读取每日日期和客户端的 Token 分项并核对当日总数，未知名称归为「其他助手」。按导出日期归年，不再转换时区。此模式只用一个图表文件，不与本地计数相加，不使用图表中的账号、模型名或服务列表。上游导出可能包含估算值或后台任务，不能当作准确账单。图表本身应保留在私有目录。
 
 `collect.py` 同步生成私有的 `usage.jsonl`。单机 `prepare.py` 自动使用。直接运行 analyze 或合并多机导出时，只对获准且实际存在的用量文件加 `--usage work/A/usage.jsonl`，多个文件分别传参。各机采集和合并须使用同一年份及时区。不要分享调用时间或去重标识。
 

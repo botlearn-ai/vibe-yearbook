@@ -175,6 +175,50 @@ class UsageTests(unittest.TestCase):
             self.assertEqual(scenes(pages, dict(stats, tokens=tokens)), expected + ["epithet"])
         self.assertEqual(scenes(original, stats), before)
 
+    def test_compact_units_and_rounding(self):
+        for n, label in [(0, "0"), (999, "999"), (1000, "1.00K"), (1005, "1.01K"),
+                         (999994, "999.99K"), (999995, "1.00M"), (1234567890, "1.23B"),
+                         (10**12, "1.00T"), (2**53 - 1, "9.01P")]:
+            self.assertEqual(render.token_label(n), label)
+
+    def test_priced_turns_in_prepare(self):
+        self.write("codex.jsonl", dict(type="turn_context", payload=dict(model="gpt-5.4")),
+                   snapshot(10, 10), snapshot(10, 10),
+                   dict(type="turn_context", payload=dict(model="private")), snapshot(20, 10))
+        self.write("cc.jsonl", dict(timestamp=TS, message=dict(role="user", content="Hi there")),
+                   dict(timestamp=TS, message=dict(role="assistant", model="claude-sonnet-4-5-20250929",
+                        usage=dict(input_tokens=1, output_tokens=1, cache_read_input_tokens=1,
+                                   cache_creation_input_tokens=2, cache_creation=dict(ephemeral_1h_input_tokens=1)))))
+        stats = self.prepare("--source", "codex=codex.jsonl", "--source", "cc=cc.jsonl")
+        t = stats["tokens"]
+        self.assertEqual((t["total"], t["pricedTokens"]), (25, 15))
+        self.assertEqual(t["usdNano"], 6*2500 + 3*250 + 15000 + 3000 + 15000 + 300 + 3750 + 6000)
+        self.assertIn("不足 $0.01", render.token_page(t)["body"])
+        self.assertIn("60.0%", render.token_page(t)["tokenNote"])
+        sidecar = (self.root/"work/local/usage.jsonl").read_text()
+        for name in ("private", "gpt-5", "claude-sonnet"):
+            self.assertNotIn(name, sidecar)
+
+    def test_estimates_follow_dedup_and_fallback(self):
+        row = ["Codex", TS, "a"*32, 100]
+        priced = row + [{"usdNano": 1_235_000_000}]
+        t = usage.aggregate([row, priced, priced], 2025, timezone.utc)
+        self.assertEqual(t["pricedTokens"], 100)
+        self.assertIn("$1.24", render.token_page(t)["body"])
+        t = usage.aggregate([priced, row[:3]+[101]], 2025, timezone.utc)
+        self.assertNotIn("usdNano", t)
+        self.assertNotIn("费用", render.token_page(t)["body"])
+        with self.assertRaises(ValueError):
+            usage.aggregate([row + [{"usdNano": -1}]], 2025, timezone.utc)
+
+    def test_graph_partial_estimate(self):
+        clients = [dict(client="codex", tokens=dict(input=10), cost=1.25),
+                   dict(client="unknown", tokens=dict(output=11), cost=1, costIsComplete=False)]
+        self.write("graph.json", dict(contributions=[dict(date="2025-02-03", totals=dict(tokens=21, cost=2.25),
+                                                        clients=clients)]))
+        t = usage.graph(self.root/"graph.json", 2025)
+        self.assertEqual((t["pricedTokens"], t["usdNano"]), (10, 1_250_000_000))
+
     def test_public_projection(self):
         tokens = usage.aggregate([["Codex", TS, "a"*32, 12]], 2025, timezone.utc)
         self.assertEqual(usage.public(dict(tokens, extra="private"), 2025), tokens)

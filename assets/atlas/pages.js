@@ -211,6 +211,15 @@ function atlasPage(t,n){
     $('title').replaceChildren(lead,element('strong','name',book.epithet.zh),rest);
   }
   if(kind==='epithet')closingSummary(t.body);
+  else if(t.tokenChart){
+    const body=$('body');
+    if(t.tokenValue){
+      const value=element('strong','token-value',t.tokenValue);
+      value.title=t.fx;
+      body.replaceChildren(t.body.slice(0,-t.tokenValue.length),value);
+    }
+    body.append(element('small','token-note',t.tokenNote));
+  }
   else if(t.body.includes('\n\n')){
     $('body').replaceChildren(...t.body.split(/(\n{2,})/).map((part,i)=>
       i%2?element('span','paragraph-break',part):part));
@@ -262,17 +271,18 @@ function atlasPage(t,n){
     // A page named for the favourite assistant keeps the assistant itself in its first item.
     const who=t.section in s.runtimes?t.section:t.items[0].name;
     const months=t.tokenChart?s.tokens.monthly:(s.monthly[who]||[]),max=Math.max(1,...months);
+    const label=t.tokenChart?n=>s.tokenLabels[n]:fmt;
     const unit=t.tokenChart?' Token':' 条';
     row.classList.add('pass');
     row.classList.toggle('alternate',who==='Codex');
-    if(t.tokenChart)row.append(element('b','paper-title','每月用量'));
+    if(t.tokenChart)row.append(element('b','paper-title','每月用了多少 Token'));
     else row.append(toolLabel(who,'paper-title'),element('strong','total',fmt(s.runtimes[who]||0)+' 条消息'));
-    if(months.length)row.append(element('span','high-month',(months.indexOf(max)+1)+' 月最多 · '+fmt(max)+unit));
+    if(months.length)row.append(element('span','high-month',(months.indexOf(max)+1)+' 月最多 · '+label(max)+unit));
     const chart=element('div','activity-chart');
     months.forEach((value,i)=>{
       const bar=element('div',''),fill=element('i','');
       fill.style.height=(value/max*100)+'%';
-      bar.title=(i+1)+' 月 · '+fmt(value)+unit;
+      bar.title=(i+1)+' 月 · '+label(value)+unit;
       bar.append(fill,element('small','',i+1));
       chart.append(bar);
     });
