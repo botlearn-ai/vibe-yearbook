@@ -39,6 +39,8 @@ body:not([data-kind=print]) #copy{overflow:clip}
 #body,#pull{font-weight:400;font-synthesis:none;font-size:clamp(15px,min(1.22vw,2.12vh),26px);line-height:1.65;white-space:pre-line;text-wrap:pretty}
 #part{font-weight:600}
 #pull{margin-top:.8em}
+#body .token-value{display:inline-block;margin-top:.38em;font-size:1.13em}
+#body .token-note{display:block;margin-top:.55em;font-size:.9em;line-height:1.45}
 .buttons{gap:.82em;font-size:clamp(15px,min(1.34vw,2.18vh),27px)}
 .btn{display:inline-flex;justify-content:center;align-items:center;background:var(--ink);color:var(--paper);border-radius:5em;padding:.68em 1.45em;line-height:1.3;font-weight:800;box-shadow:0 .17em #201c432b}
 #mute,#prev{display:grid;place-items:center;flex:none;border-radius:50%;background:#ffffff70;color:var(--ink)}

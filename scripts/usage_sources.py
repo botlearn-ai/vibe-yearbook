@@ -41,7 +41,7 @@ def buddy(u):
 
 
 def calls(rt, row, sid):
-    """Yield (timestamp, stable identity or None, count). Ignore summaries mixed into detailed logs."""
+    """Yield (timestamp, stable identity or None, count[, per-call details]). Ignore summaries mixed into detailed logs."""
     msg = row.get("message")
     if not isinstance(msg, dict):
         msg = row
@@ -85,7 +85,8 @@ def calls(rt, row, sid):
                                                 buckets(u, "input", "output", "cacheRead", "cacheWrite"))
     elif rt == "Qwen Code" and role == "assistant" and row.get("usageMetadata"):
         u = row["usageMetadata"]
-        yield ts, key, get(u, "totalTokenCount") or buckets(u, "promptTokenCount", "candidatesTokenCount")
+        yield ts, key, get(u, "totalTokenCount") or buckets(u, "promptTokenCount", "candidatesTokenCount",
+                                                               "thoughtsTokenCount", "toolUsePromptTokenCount")
     elif rt == "Command Code" and role == "assistant" and u:
         yield ts, key, buckets(u, "inputTokens", "outputTokens")
     elif rt == "Amp" and role == "assistant" and u:
@@ -98,7 +99,7 @@ def calls(rt, row, sid):
                 at = row.get("timestampMs")
                 yield at, [sid, at, i], (get(u, "inputTokens", "input") + get(u, "outputTokens", "output")
                                          + get(u, "cacheInputTokens", "cacheReadInputTokens", "cacheRead")
-                                         + get(u, "cacheCreationInputTokens", "cacheWrite"))
+                                         + get(u, "cacheCreationInputTokens", "cacheWrite")), u
     elif rt == "Cline" and role == "assistant" and row.get("metrics"):
         u = row["metrics"]
         yield ts, key, max(get(u, "inputTokens"), buckets(u, "cacheReadTokens", "cacheWriteTokens")) + get(u, "outputTokens")
@@ -129,7 +130,7 @@ def calls(rt, row, sid):
             at = turn.get("end_timestamp")
             yield at, [sid, turn.get("message_ids") or at], buckets(
                 turn, "input_token_count", "output_token_count", "cache_read_input_token_count",
-                "cache_write_input_token_count")
+                "cache_write_input_token_count"), turn
         start = row.get("request_start_timestamp_ms") or row.get("stream_end_timestamp_ms")
         if start:
             yield start, key, buckets(

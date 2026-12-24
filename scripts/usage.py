@@ -1,4 +1,4 @@
-"""Local model-call counters. Only timestamps, opaque keys and counts leave the reader."""
+"""Local model-call counters. Only timestamps, opaque keys, counts and optional estimates leave the reader."""
 import calendar
 from collections import Counter, deque
 from datetime import datetime, timezone
@@ -6,6 +6,7 @@ import hashlib
 import json
 import re
 
+import pricing
 from usage_sources import NATIVE, calls, get, number
 
 SOURCES = ("Claude Code", "Codex", "Kimi Code", "Gemini CLI", "OpenClaw") + NATIVE
@@ -42,6 +43,7 @@ class Meter:
         self.skips = Counter()
         self.codex_pairs = deque(maxlen=64)
         self.responses = set()
+        self.models = {}
 
     def observe(self, row, sid, blocked=False):
         if self.runtime not in SOURCES or not isinstance(row, dict):
@@ -49,8 +51,10 @@ class Meter:
         try:
             if self.runtime in NATIVE:
                 if not blocked:
-                    for ts, key, n in calls(self.runtime, row, str(sid)):
-                        self._store(str(sid), ts, key, n)
+                    for ts, key, n, *details in calls(self.runtime, row, str(sid)):
+                        call = details[0] if details else row
+                        self._store(str(sid), ts, key, n, cost=pricing.estimate(self.runtime, call, n),
+                                    logged=pricing.logged_cost(self.runtime, row))
             else:
                 self._read(row, str(sid), blocked)
         except (TypeError, AttributeError, KeyError, ValueError, OSError, OverflowError, RecursionError):
@@ -70,6 +74,13 @@ class Meter:
         ident = row.get("id")
         response = row.get("type") == "token_usage_record"
         breakdown = {}
+        model = None
+        if rt == "Codex":
+            payload = row.get("payload") or row
+            if row.get("type") == "turn_context":
+                self.models[sid] = payload.get("model")
+                return
+            model = payload.get("model") or self.models.get(sid)
         if rt == "Codex" and response:
             p = row["payload"]
             ident = p.get("response_id") or ident
@@ -125,8 +136,8 @@ class Meter:
             amount = get(u, "total", "totalTokenCount", "total_tokens") or (
                 get(u, "input", "promptTokenCount", "input_tokens") +
                 get(u, "output", "candidatesTokenCount", "output_tokens") +
-                get(u, "thoughts", "thoughts_tokens") + get(u, "tool", "tool_tokens") +
-                get(u, "cached", "cachedContentTokenCount", "cached_tokens"))
+                get(u, "thoughts", "thoughts_tokens", "thoughtsTokenCount") +
+                get(u, "tool", "tool_tokens", "toolUsePromptTokenCount"))
         elif rt == "OpenClaw" and role == "assistant" and msg.get("usage"):
             if (msg.get("api") == "openclaw-transcript" or msg.get("model") == "delivery-mirror"
                     or str(msg.get("idempotencyKey", "")).startswith("codex-app-server:")):
@@ -138,7 +149,8 @@ class Meter:
             ident = ident or msg.get("id")
         else:
             return
-        self._store(sid, ts, ident, amount, response, breakdown)
+        cost = pricing.estimate(rt, row, amount, model, breakdown)
+        self._store(sid, ts, ident, amount, response, breakdown, cost=cost, logged=pricing.logged_cost(rt, row))
 
     def workbuddy_summary(self, sid, updated, amount):
         try:
@@ -146,7 +158,7 @@ class Meter:
         except (ValueError, OverflowError, TypeError, OSError):
             self.skips["invalid"] += 1
 
-    def _store(self, sid, ts, ident, amount, response=False, u=None, summary=False):
+    def _store(self, sid, ts, ident, amount, response=False, u=None, summary=False, cost=0, logged=0):
         rt = self.runtime
         if not number(amount):
             return
@@ -156,6 +168,7 @@ class Meter:
             return
         when = at.astimezone(timezone.utc).isoformat()
         key = digest([rt, ident or [sid, when, amount]])
+        record = [rt, when, key, amount]
         if rt == "Codex":
             if response:
                 if key in self.responses:
@@ -166,7 +179,7 @@ class Meter:
             detail = tuple(u.get(k) for k in ("input_tokens", "output_tokens",
                                              "cached_input_tokens", "reasoning_output_tokens"))
             for prior in self.codex_pairs:
-                other_sid, other_amount, other_type, other_detail, other_time = prior
+                other_sid, other_amount, other_type, other_detail, other_time, original = prior
                 if sid != other_sid or amount != other_amount or response == other_type:
                     continue
                 if any(a != b for a, b in zip(detail, other_detail) if None not in (a, b)):
@@ -174,14 +187,19 @@ class Meter:
                 detailed = all(x is not None for x in detail[:2] + other_detail[:2])
                 if (response or not detailed) and abs((at - other_time).total_seconds()) > 5:
                     continue
+                if cost and len(original) == 4:
+                    original.append({"usdNano": cost})
                 self.codex_pairs.remove(prior)
                 return
-            self.codex_pairs.append((sid, amount, response, detail, at))
+            self.codex_pairs.append((sid, amount, response, detail, at, record))
         if at.year != self.year:
             return
-        record = [rt, when, key, amount]
         if rt == "WorkBuddy":
             record.append(("s" if summary else "d") + digest([rt, sid]))
+        if cost:
+            record.append({"usdNano": cost})
+        elif logged:
+            record.append({"loggedNano": logged})
         self.calls.append((sid, record))
 
 
@@ -189,6 +207,15 @@ def aggregate(rows, year, zone):
     # Copies and streaming updates can share a request key. Keep the largest snapshot.
     unique, details, fallback = {}, set(), {}
     for row in rows:
+        cost = logged = 0
+        if isinstance(row, list) and row and isinstance(row[-1], dict):
+            if set(row[-1]) == {"usdNano"}:
+                cost = number(row[-1]["usdNano"])
+            elif set(row[-1]) == {"loggedNano"}:
+                logged = number(row[-1]["loggedNano"])
+            else:
+                raise ValueError("Invalid price")
+            row = row[:-1]
         if not isinstance(row, list) or len(row) not in (4, 5):
             raise ValueError("Invalid usage record")
         rt, when, key, amount = row[:4]
@@ -201,7 +228,7 @@ def aggregate(rows, year, zone):
             raise ValueError("Missing usage timezone")
         at = at.astimezone(zone)
         if at.year == year:
-            entry = (amount, at.date().isoformat())
+            entry = (amount, at.date().isoformat(), cost, logged)
             if len(row) == 5:
                 tag = row[4]
                 if rt != "WorkBuddy" or not isinstance(tag, str) or not re.fullmatch("[ds][a-f0-9]{32}", tag):
@@ -217,16 +244,25 @@ def aggregate(rows, year, zone):
             unique[key] = entry
             used_summary = True
     result = summarize(unique)
+    covered = sum(n for n, _, cost, logged in unique.values() if cost or logged)
+    add_estimate(result, covered, sum(c + logged for _, _, c, logged in unique.values()))
+    if result and any(entry[3] for entry in unique.values()):
+        result["includesLoggedCost"] = True
     if result and used_summary:
         result["workbuddySummary"] = True
     return result
+
+
+def add_estimate(result, covered, cost):
+    if result and cost and 0 < covered <= result["total"]:
+        result.update(pricedTokens=number(covered), usdNano=number(cost))
 
 
 def summarize(unique):
     if not unique:
         return None
     monthly, agents, daily = [0] * 12, Counter(), Counter()
-    for (rt, _), (amount, day) in unique.items():
+    for (rt, _), (amount, day, _, _) in unique.items():
         monthly[int(day[5:7])-1] += amount
         agents[rt] += amount
         daily[day] += amount
@@ -242,6 +278,7 @@ def graph(path, year):
         raise ValueError("需要 Tokscale graph JSON")
     counts = Counter()
     dates = set()
+    covered = cost = 0
     for item in doc["contributions"]:
         day = item["date"]
         date = datetime.strptime(day, "%Y-%m-%d").date()
@@ -259,11 +296,16 @@ def graph(path, year):
             day_total += n
             if n:
                 counts[name, day] += n
+                price = pricing.reported(row.get("cost"))
+                if price and row.get("costIsComplete", True) is True:
+                    covered += n
+                    cost += price
         if day_total != number(item["totals"]["tokens"]):
             raise ValueError("Tokscale 当日总量不符")
-    result = summarize({(rt, day): (value, day) for (rt, day), value in counts.items()})
+    result = summarize({(rt, day): (value, day, 0, 0) for (rt, day), value in counts.items()})
     if result:
         result["source"] = "tokscale"
+        add_estimate(result, covered, cost)
     return result
 
 
@@ -288,6 +330,9 @@ def public(data, year):
             or any(n > peak * calendar.monthrange(year, i)[1] for i, n in enumerate(monthly, 1))):
         raise ValueError("Token 统计不符")
     result = dict(total=total, monthly=monthly, agents=agents, peak=peak, peakDay=day)
+    add_estimate(result, number(data.get("pricedTokens", 0)), number(data.get("usdNano", 0)))
+    if data.get("includesLoggedCost") is True:
+        result["includesLoggedCost"] = True
     if data.get("workbuddySummary") is True:
         result["workbuddySummary"] = True
     if data.get("source") == "tokscale":

@@ -348,7 +348,7 @@ def read_file(label, p, stats):
                 keys = ["id", "session_id", "created_at", "input_tokens", "output_tokens"]
                 if not set(keys) <= columns:
                     raise ValueError("Unsupported Copilot session store")
-                keys.extend(k for k in ("cache_read_tokens", "cache_write_tokens", "reasoning_tokens") if k in columns)
+                keys.extend(k for k in ("cache_read_tokens", "cache_write_tokens", "reasoning_tokens", "model", "model_name") if k in columns)
                 for row in db.execute("SELECT " + ",".join(keys) + " FROM assistant_usage_events"):
                     _measure(stats, dict(row), row["session_id"])
             elif name == "Cursor":

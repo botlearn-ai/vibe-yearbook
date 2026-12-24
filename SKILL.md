@@ -39,7 +39,7 @@ python3 scripts/prepare.py --year YYYY --work WORK --device local
 python3 scripts/brief.py --analysis WORK/analysis --out WORK/excerpts.jsonl WORK/local/events.jsonl
 ```
 
-**Token 用量**随采集写入私有 `usage.jsonl`。本机 prepare 自动汇总，多机只传获准的文件，旧导出没有用量文件就省略对应的 `--usage`。Atlas 有用量数据时自动把模型用量页放在年度称号前一页，成长和展望排在用量页之前。没有称号时，用量页作为最后一章。年度小票仍在正文之后，自动显示用量总数。无数据时不加用量页或用量数字。稿件中不要另写用量章节。看 `coverage.json` 各来源的 `usage_records` 和 `usage_skipped`，在范围说明中注明缺失来源。用量含缓存，独立于用户发言，可能含未标明的后台调用，不代表全账户用量或费用。无数据时不要估算。WorkBuddy 的会话明细优先，若 `stats.tokens.workbuddySummary` 为真，说明部分用量按旧库更新时间归入日期。Cursor、Trae 等导出格式见[用量来源](references/sources.md#token-用量)。用户提供 Tokscale graph JSON 时，可在 prepare 命令中加 `--tokscale 文件` 代替所有原生用量统计，保留原消息来源。只对获准的范围使用，不能与 `--usage` 混用。不要自动登录、同步或发送历史。
+**Token 用量**随采集写入私有 `usage.jsonl`。本机 prepare 自动汇总，多机只传获准的文件，旧导出没有用量文件就省略对应的 `--usage`。Atlas 有用量数据时自动把模型用量页放在年度称号前一页，成长和展望排在用量页之前。没有称号时，用量页作为最后一章。年度小票仍在正文之后，自动显示用量总数。无数据时不加用量页或用量数字。千以上用量以 K、M、B 等单位显示两位小数。用量页按已记录的 Token 数计算计价覆盖率。达 50% 时显示可计价部分的估算价值（人民币 / 美元）和覆盖率，不代表用户支出。小票不展示金额。旧记录只有总数时，需从原始日志重新采集才能估价。稿件中不要另写用量章节。看 `coverage.json` 各来源的 `usage_records` 和 `usage_skipped`，在范围说明中注明缺失来源。用量含缓存，独立于用户发言，可能含未标明的后台调用，不代表全账户用量或费用。无数据时不要估算。WorkBuddy 的会话明细优先，若 `stats.tokens.workbuddySummary` 为真，说明部分用量按旧库更新时间归入日期。Cursor、Trae 等导出格式见[用量来源](references/sources.md#token-用量)。用户提供 Tokscale graph JSON 时，可在 prepare 命令中加 `--tokscale 文件` 代替所有原生用量统计，保留原消息来源。只对获准的范围使用，不能与 `--usage` 混用。不要自动登录、同步或发送历史。
 
 **多设备**在每台获准的执行机同时跑第一行。第二台把命令中的 `A` 都换成 `B`。每台使用独立的私有目录。完整文件已在本地授权可读时，也可按设备分组同时跑多条带 `--source` 的采集命令。将两份获准汇总的文件放在对应目录，再执行后两行。示例按 UTC+8，按需换成真实时区。远程只传获准合并的规范记录，私有定位表留在原机。
 

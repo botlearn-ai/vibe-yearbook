@@ -38,8 +38,11 @@ function inspectSlides() {
     else $('rail').children[i].click();
     if (atlas && (!$('course').hidden || $('course').hasAttribute('href'))) return [i,'课程入口只应显示在末页'];
     const illustration = atlas ? (!i || $('prop').firstElementChild) : $('art').querySelector('svg');
+    const note = atlas && list[i].tokenChart ? list[i].tokenNote : '';
+    if (note && ($('body').querySelector('.token-note')?.textContent !== note || !$('pull').hidden))
+      return [i, 'Token 估算说明'];
     if (pos !== i || !illustration ||
-        $('title').textContent !== list[i].title || $('body').textContent !== list[i].body)
+        $('title').textContent !== list[i].title || $('body').textContent !== list[i].body + (note || ''))
       return [i, '页面内容'];
     const tooWide = node => node.scrollWidth > node.clientWidth + 1;
     if (tooWide(document.documentElement) || ['title','body','pull'].some(id => tooWide($(id))))
