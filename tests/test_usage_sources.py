@@ -97,7 +97,7 @@ class SourceTests(unittest.TestCase):
             self.args.extend(["--source", f"{name}=s{i}.json"])
         stats = self.prepare("--jobs", "2")
         self.assertEqual(stats["agents"], {k:v[1] for k,v in data.items()})
-        self.assertIn("其余助手", render.token_page(stats)["body"])
+        self.assertIn("15 个助手轮番上场", render.token_page(stats)["body"])  # None of these rows has a model.
 
     def test_sqlite_and_exports(self):
         with closing(sqlite3.connect(self.root/"sample.db")) as db:

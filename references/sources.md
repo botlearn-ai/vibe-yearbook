@@ -37,6 +37,8 @@ python scripts/analyze.py --year 2025 --out work/analysis --tz=+08:00 work/A/eve
 
 覆盖率按已计价 Token 占当年已记录 Token 的比例计算。低于 50% 时隐藏金额，50% 至不足 90% 标明「部分用量」，90% 及以上显示「价值约」。金额下方注明估算范围和来源，仍只折算有依据的用量。金额按人民币和美元展示，使用 [美联储 DEXCHUS](https://fred.stlouisfed.org/series/DEXCHUS) 的 2026-12-18 参考汇率，每美元 6.7030 元。用量文件可选的 `usdNano`（单价折算）或 `loggedNano`（工具金额）以十亿分之一美元为单位。年报只公开汇总金额和覆盖量。旧导出仍可读，从原始日志重新采集可更新估算。
 
+**模型排名**按型号合计 Token。同一型号的服务商前缀、推理强度、上下文长度、套餐、预览和日期后缀都会去掉，合并成一个公开名称。名称里有价表之外的词时只保留品牌，例如 `gpt-5.4-acme` 记为 GPT。自己起的别名和没有型号的调用归为「其他模型」，占到 1% 时在页面小字里注明。「其他模型」不少于第一名时无法判断谁是冠军，改按助手排名。用量文件可选的 `model` 只保存这些公开名称。
+
 价表随版本离线分发，生成报告时不访问网络。维护者可分别保存 [LiteLLM](https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json)、[OpenRouter](https://openrouter.ai/api/v1/models) 和 [DEXCHUS CSV](https://fred.stlouisfed.org/graph/fredgraph.csv?id=DEXCHUS)，运行 `python3 tools/build_prices.py litellm.json openrouter.json DEXCHUS.csv` 更新 `scripts/price_data.py`。核对差异、汇率说明和测试后更新校验清单。优先采用 LiteLLM 原厂条目，使用 OpenRouter 补缺，保留已下架的 [Claude 4 系列](https://platform.claude.com/docs/en/about-claude/pricing) 参考价格。
 
 默认采集仅在获准读取各助手时使用。只授权某个文件时用 `--source "标签=路径"`，可重复传入。年报仍需至少一条可用的用户消息。纯用量文件可配合已授权的会话来源一起使用。
@@ -62,7 +64,7 @@ python scripts/analyze.py --year 2025 --out work/analysis --tz=+08:00 work/A/eve
 python3 scripts/prepare.py --year 2026 --work WORK --inputs export/events.jsonl --tokscale export/graph.json
 ```
 
-只读取每日日期和客户端的 Token 分项并核对当日总数，未知名称归为「其他助手」。按导出日期归年，不再转换时区。此模式只用一个图表文件，不与本地计数相加，不使用图表中的账号、模型名或服务列表。上游导出可能包含估算值或后台任务，不能当作准确账单。图表本身应保留在私有目录。
+只读取每日日期、客户端和模型的 Token 分项并核对当日总数，未知客户端归为「其他助手」，模型名按上面的排名规则整理。按导出日期归年，不再转换时区。此模式只用一个图表文件，不与本地计数相加，不使用图表中的账号或服务列表。上游导出可能包含估算值或后台任务，不能当作准确账单。图表本身应保留在私有目录。
 
 `collect.py` 同步生成私有的 `usage.jsonl`。单机 `prepare.py` 自动使用。直接运行 analyze 或合并多机导出时，只对获准且实际存在的用量文件加 `--usage work/A/usage.jsonl`，多个文件分别传参。各机采集和合并须使用同一年份及时区。不要分享调用时间或去重标识。
 
@@ -70,7 +72,7 @@ python3 scripts/prepare.py --year 2026 --work WORK --inputs export/events.jsonl 
 
 统计以日志中的单次模型调用为单位。同一请求的重复快照取较大值。Codex 的缓存和推理不另加，缺少单次计数时只取相邻累计增量，无法确定基线的首条累计不计入。Claude Code 区分普通输入与缓存读写。Gemini CLI 和 OpenClaw 优先采用调用总量。Kimi 的会话级汇总不与单次调用相加。OpenClaw 里的 Codex 镜像不计入，对应用量从它自带的 Codex 目录读取。OpenClaw 借用 `claude` 等命令、OpenCode 借用 Claude Agent 运行时，两边都有记录，用量只算在被借用的助手名下。较短或自增的编号要和会话或时间一起比对，不同设备、不同会话碰巧同号不会被合并。缺失字段和已清理的日志都可能使结果与账单不同。
 
-**Claude Code 会清理旧日志**，默认只留最近一段时间，但会在 `stats-cache.json` 保留每日汇总。采集时先用最近几天仍然完整的日志核对口径，逐日对得上，才用汇总补足其他日期缺少的部分。补充量没有输入、输出和缓存的分项，不折算价值。口径对不上时不补，只在 `daily_totals.unverified_tokens` 里注明。更早的用量可能只有累计数，记在 `undated_tokens`，没有日期，不计入年报。
+**Claude Code 会清理旧日志**，默认只留最近一段时间，但会在 `stats-cache.json` 保留每日汇总。采集时先用最近几天仍然完整的日志核对口径，逐日对得上，才用汇总补足其他日期缺少的部分。补充量按汇总里的模型拆分，但没有输入、输出和缓存的分项，不折算价值。口径对不上时不补，只在 `daily_totals.unverified_tokens` 里注明。更早的用量可能只有累计数，记在 `undated_tokens`，没有日期，不计入年报。
 
 `coverage.json` 的 `usage` 说明用量是否完整，字段见 `SKILL.md`。各来源的 `usage_records` 是跨文件去重前的调用记录数，`unread_files` 是没读完整的日志数，`usage_skipped` 记录部分跳过原因。没有用量数据时不显示这一页，不能解释为用量为零。
 

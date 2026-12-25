@@ -45,7 +45,7 @@ def hermes(db, meter):
                 f"JOIN sessions s ON s.id=u.{session} GROUP BY s.id,u.model"):
             if sid not in seen and inp + out + read + write:
                 split.add(sid)
-                meter.observe(dict(id=[sid, model], timestamp=started, usage=dict(
+                meter.observe(dict(id=[sid, model], timestamp=started, model=model, usage=dict(
                     input=inp, output=out, cacheRead=read, cacheWrite=write, cost=dict(total=cost))),
                     sid, scope_of({"source": source}))
         seen |= split

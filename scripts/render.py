@@ -576,30 +576,48 @@ def token_label(n):
     raise ValueError("Token 数超出范围")
 
 
+def token_share(verb, n, total):
+    pct = 100 * n / total
+    if pct < 0.1:
+        return verb + "不到 0.1%"
+    if pct > 99.9 and n < total:
+        return verb + " 99.9% 以上"
+    return f"{verb} {pct:.1f}".removesuffix(".0") + "%"
+
+
+def token_ranking(tokens):
+    """The podium, and a note on what stays out of it. Assistants stand in when no model can be called the first."""
+    total = tokens["total"]
+    kind, other, names, note = "模型", usage.OTHER, dict(tokens.get("models") or {}), ""
+    if names.get(other, 0) >= max((n for name, n in names.items() if name != other), default=0):
+        kind, other, names, note = "助手", "其他助手", dict(tokens["agents"]), "没认出主力模型，改按助手排名。"
+    rest = names.pop(other, 0)
+    ranked = sorted(names.items(), key=lambda item: (-item[1], item[0]))
+    if not ranked:
+        return f"用量都来自{other}。", ""
+    if rest * 100 >= total:
+        note += f"另{token_share('有', rest, total)} 的用量认不出{kind}，没参加排名。"
+    name, first = ranked[0]
+    if first == total:
+        return f"全年由 {name} 一个{kind}包场。", note
+    if len(ranked) == 1:
+        return f"{name} 一个{kind}就{token_share('拿下', first, total)}。", note
+    podium = [f"{medal} {name} {token_share(verb, n, total)}" for medal, verb, (name, n) in
+              zip(("冠军", "亚军", "季军"), ("拿下", "占", "占"), ranked)]
+    return f"{len(ranked)} 个{kind}轮番上场，{'，'.join(podium)}。", note
+
+
 def token_page(tokens):
     total = tokens["total"]
-    agents = sorted(tokens["agents"].items(), key=lambda item: (-item[1], item[0]))
-    if len(agents) > 5:
-        agents = agents[:4] + [("其余助手", sum(n for _, n in agents[4:]))]
-    shares = []
-    for name, value in agents:
-        pct = 100 * value / total
-        if pct < 0.1:
-            shares.append(f"{name} 占不到 0.1%")
-        elif pct > 99.9 and value < total:
-            shares.append(f"{name} 占了 99.9% 以上")
-        else:
-            share = f"{pct:.1f}".removesuffix(".0")
-            shares.append(f"{name} 占 {share}%")
-    if len(agents) == 1:
-        distribution = f"这一年记下的 Token，全都来自 {agents[0][0]}。"
-    else:
-        distribution = "全年算下来，" + "，".join(shares) + "。"
+    ranking, unranked = token_ranking(tokens)
+    ranking = ranking.replace("-", "-\u2060")  # Chrome can end a line inside GPT-5.4, or inside a date.
     day = dt.date.fromisoformat(tokens["peakDay"])
-    date = f"{day.month} 月 {day.day} 日"
-    peak = token_label(tokens["peak"])
-    title = (f"只有 {date}这一天\n留下了用量记录。" if tokens["peak"] == total
-             else f"{date}用得最多，\n一天就用了 {peak} Token。")
+    date = f"{day.month}\u00a0月\u00a0{day.day}\u00a0日"
+    if tokens["peak"] == total:
+        title, body = f"只有 {date}这一天\n留下了用量记录。", ranking
+    else:
+        title = "你一年竟然用了\n这么多 Token！" if total >= 10**6 else "这一年的 Token，\n你用得真省！"
+        body = ranking + f"{date}最上头，一天就烧掉 {token_label(tokens['peak'])} Token。"
     imported = tokens.get("source") == "tokscale"
     # Say what the total covers before the share that has a price. The two are easy to confuse.
     note = "用量和日期取自 Tokscale，部分数字是估算值" if imported else "这里只算有记录的用量，也算上了缓存"
@@ -607,7 +625,7 @@ def token_page(tokens):
     if delegated:
         share = 100 * (tokens.get("subagentTokens", 0) + tokens.get("automaticTokens", 0)) / total
         note += f"，{'和'.join(delegated)}占 {share:.0f}%" if share >= 1 else f"，{'和'.join(delegated)}占不到 1%"
-    note += "。"
+    note += "。" + unranked
     if tokens.get("dailySummaryTokens"):
         note += f"{token_label(tokens['dailySummaryTokens'])} 来自 Claude Code 的每日汇总，对应的日志没有留下。"
     if tokens.get("unreadLogs"):
@@ -637,10 +655,10 @@ def token_page(tokens):
             note += f"按 API 单价折算了{scope}，不代表实际支出。"
     if tokens.get("workbuddySummary"):
         note += "旧版 WorkBuddy 的用量记在最后更新那天。"
-    return dict(scene="assistant", art="stat", tokenChart=True, section="这一年用了多少 Token？",
+    return dict(scene="assistant", art="stat", tokenChart=True, section="年度 Token 榜",
                 title=title, items=[dict(name="Token", value=token_label(total))],
                 **(dict(tokenValue=price, fx=f"{FX_DAY} · $1 = ¥{CNY_PER_USD}") if price else {}),
-                body=distribution + ("\n" + price if price else ""),
+                body=body + ("\n" + price if price else ""),
                 tokenNote=note, shareDefault=False)
 
 
