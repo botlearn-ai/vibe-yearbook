@@ -195,6 +195,7 @@ class UsageTests(unittest.TestCase):
         t = stats["tokens"]
         self.assertEqual((t["total"], t["pricedTokens"]), (25, 15))
         self.assertEqual(t["usdNano"], 6*2500 + 3*250 + 15000 + 3000 + 15000 + 300 + 3750 + 6000)
+        self.assertEqual(t["models"], {"GPT-5.4": 10, "Claude Sonnet 4.5": 5, usage.OTHER: 10})
         self.assertIn("不足 $0.01", render.token_page(t)["body"])
         self.assertIn("60.0%", render.token_page(t)["tokenNote"])
         sidecar = (self.root/"work/local/usage.jsonl").read_text()
@@ -213,17 +214,38 @@ class UsageTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             usage.aggregate([row + [{"usdNano": -1}]], 2025, timezone.utc)
 
+    def test_models_across_exports(self):
+        def total(*rows):
+            return usage.aggregate(rows, 2025, timezone.utc).get("models")
+        older = ["Codex", EXPORTED, "a"*32, 100]
+        named = older + [{"model": "GPT-5.4"}]
+        self.assertIsNone(total(older))
+        for rows in ((older, named), (named, older), (named, named), (older[:3] + [90], named)):
+            self.assertEqual(total(*rows), {"GPT-5.4": 100})
+        self.assertEqual(total(named, ["Pi", EXPORTED, "b"*32, 7, {"model": "acme-secret"}]), {"GPT-5.4": 100, usage.OTHER: 7})
+        # The remainder of a day names several models. Never more than the day has left.
+        day = ["Claude Code", EXPORTED, "c"*32, 50, {"daily": True, "model": {"Claude Opus 4.6": 30, "acme-secret": 20}}]
+        self.assertEqual(total(day), {"Claude Opus 4.6": 30, usage.OTHER: 20})
+        for rows in ((day, day[:3] + [25, {"daily": True}]), (day[:3] + [25, {"daily": True}], day)):
+            self.assertEqual(total(named, *rows), {"GPT-5.4": 100, usage.OTHER: 25})
+        for wrong in ({"GPT-5.4": -1}, {"GPT-5.4": "9"}, ["GPT-5.4"]):
+            with self.assertRaises((ValueError, TypeError)):
+                total(older + [{"model": wrong}])
+
     def test_graph_partial_estimate(self):
-        clients = [dict(client="codex", tokens=dict(input=10), cost=1.25),
-                   dict(client="unknown", tokens=dict(output=11), cost=1, costIsComplete=False)]
+        clients = [dict(client="codex", modelId="gpt-5.4-high", tokens=dict(input=10), cost=1.25),
+                   dict(client="unknown", modelId=["x"], tokens=dict(output=11), cost=1, costIsComplete=False)]
         self.write("graph.json", dict(contributions=[dict(date="2025-02-03", totals=dict(tokens=21, cost=2.25),
                                                         clients=clients)]))
         t = usage.graph(self.root/"graph.json", 2025)
         self.assertEqual((t["pricedTokens"], t["usdNano"]), (10, 1_250_000_000))
+        self.assertEqual(t["models"], {"GPT-5.4": 10, usage.OTHER: 11})
 
     def test_public_projection(self):
         tokens = usage.aggregate([["Codex", EXPORTED, "a"*32, 12]], 2025, timezone.utc)
         self.assertEqual(usage.public(dict(tokens, extra="private"), 2025), tokens)
-        for invalid in (dict(total=1), dict(peak=0), dict(agents={"private":12}), dict(peakDay="2024-03-01")):
+        self.assertEqual(usage.public(dict(tokens, models={"GPT-5.4": 5, "private": 7}), 2025)["models"], {"GPT-5.4": 5, usage.OTHER: 7})
+        self.assertNotIn("models", usage.public(dict(tokens, models={"private": 12}), 2025))
+        for invalid in (dict(total=1), dict(peak=0), dict(agents={"private":12}), dict(peakDay="2024-03-01"), dict(models={"GPT-5.4": 11})):
             with self.assertRaises(ValueError):
                 usage.public(dict(tokens, **invalid), 2025)

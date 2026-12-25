@@ -64,6 +64,15 @@ class CompletenessTests(unittest.TestCase):
         for merged in (calls + older, older + calls):
             self.assertEqual(usage.aggregate(merged, YEAR, None), tokens)
 
+    def test_daily_totals_keep_their_models(self):
+        rows = [reply(f"11-{d}", 100) for d in range(11, 16)] + [reply("11-10", 40)]
+        daily = {f"11-{d}": {"claude-opus-4-6": 100} for d in range(11, 16)}
+        daily["11-10"] = {"claude-opus-4-6": 70, "claude-haiku-4-5-20251001": 30, "acme-secret": 5}
+        self.write(rows, daily)
+        tokens, _, calls = self.gather()
+        self.assertEqual(tokens["models"], {"Claude Opus 4.6": 570, "Claude Haiku 4.5": 30, usage.OTHER: 5})
+        self.assertNotIn("acme", json.dumps(calls))
+
     def test_daily_totals_need_evidence(self):
         """An old version left the cache out of its totals. Never mix two ways of counting."""
         rows = [reply(f"11-{d}", 1000) for d in range(11, 21)]
@@ -131,7 +140,8 @@ class CompletenessTests(unittest.TestCase):
                 self.assertNotIn("tokscale", completeness.describe(rows, [], YEAR, None, cutoff))
 
     def test_page_separates_coverage_from_price(self):
-        base = dict(agents={"Codex": 6000, "Claude Code": 4000}, peakDay=f"{YEAR}-07-12", peak=3500, total=10000)
+        base = dict(agents={"Codex": 6000, "Claude Code": 4000}, models={"GPT-5.4": 6000, "Claude Opus 4.6": 4000},
+                    peakDay=f"{YEAR}-07-12", peak=3500, total=10000)
         note = render.token_page(dict(base, pricedTokens=7800, usdNano=10**10, subagentTokens=1500, automaticTokens=300,
                                       dailySummaryTokens=2200, unreadLogs=3))["tokenNote"]
         for part in ("子代理和自动任务占 18%", "2.20K 来自 Claude Code 的每日汇总", "3 处日志没能读完整", "其中 78.0%"):

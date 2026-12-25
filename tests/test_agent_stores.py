@@ -78,9 +78,10 @@ class StoreTests(unittest.TestCase):
         self.assertEqual((tokens["total"], tokens["automaticTokens"], texts), (167, 7, []))
         self.assertEqual(calls[0][-1], {"loggedNano": 500000000})
         # Newer versions split a session by model. The two tables hold the same calls.
-        tables["session_model_usage"] = (("session_id", "model") + fields, [("a", "m1", 60, 10, 50, 0), ("a", "m2", 40, 0, 0, 0)])
+        tables["session_model_usage"] = (("session_id", "model") + fields, [("a", "gpt-5.4", 60, 10, 50, 0), ("a", "kimi-k3", 40, 0, 0, 0)])
         self.database("new/state.db", tables)
-        self.assertEqual(self.gather(("Hermes", "new/state.db"))[0]["total"], 167)
+        tokens = self.gather(("Hermes", "new/state.db"))[0]
+        self.assertEqual((tokens["total"], tokens["models"]), (167, {"GPT-5.4": 120, "Kimi K3": 40, usage.OTHER: 7}))
 
     def test_deepseek_harness_stream_retry_and_seed(self):
         def u(n):

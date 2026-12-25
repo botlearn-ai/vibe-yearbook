@@ -1,4 +1,4 @@
-"""Local model-call counters. Only timestamps, opaque keys, counts and optional estimates leave the reader."""
+"""Local model-call counters. Only timestamps, opaque keys, counts, public model names and optional estimates leave the reader."""
 import calendar
 from collections import Counter
 from datetime import datetime, timedelta, timezone
@@ -24,6 +24,8 @@ GRAPH_NAMES.update(claude="Claude Code", kimi="Kimi Code", copilot="GitHub Copil
                    gemini="Gemini CLI", qwen="Qwen Code", qodercn="Qoder", kilo="Kilo CLI",
                    micode="MiMo Code", omp="Oh My Pi", prime="Prime Agent", dsh="DeepSeek Harness",
                    gjc="Gajae Code", mcode="MiniMax Code", vibe="Mistral Vibe", traecli="Trae", workbuddyai="WorkBuddy")
+
+OTHER = "其他模型"  # No model in the log, or a private name.
 
 
 def digest(parts):
@@ -53,8 +55,8 @@ class Meter:
             self.skips["no_baseline"] += rollout.skipped
             rollout.skipped = 0
         result = []
-        for key, (sid, when, (amount, cost, logged), scope, tag) in self._calls.items():
-            extra = {k: v for k, v in (("usdNano", cost), ("loggedNano", logged), ("scope", scope)) if v}
+        for key, (sid, when, (amount, cost, logged, model), scope, tag) in self._calls.items():
+            extra = {k: v for k, v in (("usdNano", cost), ("loggedNano", logged), ("scope", scope), ("model", model)) if v}
             result.append((sid, [self.runtime, when, key, amount] + [v for v in (tag, extra) if v]))
         return result
 
@@ -160,7 +162,7 @@ class Meter:
         self.store = "s"
         self._attempt(self._store, str(sid), updated, [sid, updated], amount)
 
-    def _store(self, sid, ts, ident, amount, scope=None, cost=0, logged=0):
+    def _store(self, sid, ts, ident, amount, scope=None, estimate=(0, ""), logged=0):
         rt = self.runtime
         if not number(amount):
             return
@@ -178,7 +180,8 @@ class Meter:
         if at.year != self.year:
             return
         key = digest([rt, ident])
-        counts = amount, cost, 0 if cost else logged
+        cost, model = estimate
+        counts = amount, cost, 0 if cost else logged, model
         if key in self._calls:
             _, first, known, other, _ = self._calls[key]
             when, counts, scope = combine((when, counts, scope), (first, known, other))
@@ -199,7 +202,7 @@ def parse(row, zone):
     extra = {}
     if isinstance(row, list) and row and isinstance(row[-1], dict):
         *row, extra = row
-    if (not set(extra) <= {"usdNano", "loggedNano", "scope", "daily"} or {"usdNano", "loggedNano"} <= set(extra)
+    if (not set(extra) <= {"usdNano", "loggedNano", "scope", "daily", "model"} or {"usdNano", "loggedNano"} <= set(extra)
             or extra.get("scope", "sub") not in ("sub", "auto") or extra.get("daily", True) is not True):
         raise ValueError("Invalid usage details")
     if not isinstance(row, list) or len(row) not in (4, 5):
@@ -214,14 +217,20 @@ def parse(row, zone):
     at = datetime.fromisoformat(when)
     if at.tzinfo is None:
         raise ValueError("Missing usage timezone")
-    counts = amount, number(extra.get("usdNano", 0)), number(extra.get("loggedNano", 0))
+    # A call has one model, the remainder of a day can have several.
+    model = extra.get("model") or {}
+    models = model if isinstance(model, dict) else {model: amount}
+    models = tuple(sorted((pricing.title(name), number(n)) for name, n in models.items() if pricing.title(name)))
+    counts = amount, number(extra.get("usdNano", 0)), number(extra.get("loggedNano", 0)), models
     return (rt, key), at.astimezone(zone), counts, tag, extra.get("scope"), "daily" in extra
 
 
 def combine(a, b, largest=max):
     """Copies, forks and streaming updates share a key. Keep the largest snapshot at its first time."""
     scopes = a[2], b[2]
-    return min(a[0], b[0]), largest(a[1], b[1]), min(scopes) if all(scopes) else None
+    *counts, model = largest(a[1], b[1])
+    # Older exports and early snapshots can lack the model.
+    return min(a[0], b[0]), (*counts, model or a[1][-1] or b[1][-1]), min(scopes) if all(scopes) else None
 
 
 def merge(rows, year, zone):
@@ -253,9 +262,12 @@ def aggregate(rows, year, zone):
     result = summarize({key: (counts[0], day) for key, (counts, day, *_) in unique.items()})
     if not result:
         return None
-    parts = Counter(unreadLogs=len(unread))
+    parts, models = Counter(unreadLogs=len(unread)), Counter()
     covered = value = 0
-    for (rt, _), ((n, cost, logged), _, tag, scope, daily) in unique.items():
+    for (rt, _), ((n, cost, logged, named), _, tag, scope, daily) in unique.items():
+        rest = n - sum(k for _, k in named)
+        for name, k in (*named, (OTHER, rest)) if rest >= 0 else ((OTHER, n),):
+            models[name] += k
         if cost or logged:
             covered += n
             value += cost + logged
@@ -268,8 +280,14 @@ def aggregate(rows, year, zone):
         if daily:
             parts["dailySummaryTokens"] += n
     add_estimate(result, covered, value)
+    add_models(result, models)
     result.update({k: number(n) for k, n in parts.items() if n})
     return result
+
+
+def add_models(result, models):
+    if result and any(n for name, n in models.items() if name != OTHER):
+        result["models"] = {name: number(n) for name, n in models.items() if n}
 
 
 def add_estimate(result, covered, cost):
@@ -295,7 +313,7 @@ def graph(path, year):
     doc = json.loads(path.read_bytes())
     if not isinstance(doc, dict) or not isinstance(doc.get("contributions"), list):
         raise ValueError("需要 Tokscale graph JSON")
-    counts = Counter()
+    counts, models = Counter(), Counter()
     dates = set()
     covered = cost = 0
     latest = datetime.now(timezone.utc).date() + timedelta(days=1)
@@ -317,6 +335,7 @@ def graph(path, year):
             day_total += n
             if n:
                 counts[name, day] += n
+                models[pricing.title(str(row.get("modelId"))) or OTHER] += n
                 price = pricing.reported(row.get("cost"))
                 if price and priced and row.get("costIsComplete", True) is True:
                     covered += n
@@ -327,6 +346,7 @@ def graph(path, year):
     if result:
         result["source"] = "tokscale"
         add_estimate(result, covered, cost)
+        add_models(result, models)
     return result
 
 
@@ -351,6 +371,12 @@ def public(data, year):
             or any(n > peak * calendar.monthrange(year, i)[1] for i, n in enumerate(monthly, 1))):
         raise ValueError("Token 统计不符")
     result = dict(total=total, monthly=monthly, agents=agents, peak=peak, peakDay=day)
+    models = Counter()
+    for name, n in (data.get("models") or {}).items():
+        models[pricing.title(name) or OTHER] += number(n)
+    if models and sum(models.values()) != total:
+        raise ValueError("Token 统计不符")
+    add_models(result, models)
     add_estimate(result, number(data.get("pricedTokens", 0)), number(data.get("usdNano", 0)))
     if data.get("includesLoggedCost") is True:
         result["includesLoggedCost"] = True
